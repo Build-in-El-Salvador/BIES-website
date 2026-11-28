@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8"><meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Compare Build in El Salvador membership options. Join our Skool community, connect privately on WhatsApp, or get a monthly private advisory call.">
+  <meta name="description" content="Compare Build in El Salvador membership options. Choose a membership, apply online, and book your interview.">
   <meta name="theme-color" content="#0047ab">
   <title>Memberships | Build in El Salvador</title>
   <link rel="canonical" href="https://buildinelsalvador.com/memberships">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Memberships | Build in El Salvador">
-  <meta property="og:description" content="Join BIES Community, apply for Builder, or get a private monthly advisory call with Pioneer.">
+  <meta property="og:description" content="Explore the current BIES membership plans and apply online.">
   <meta property="og:url" content="https://buildinelsalvador.com/memberships">
   <meta property="og:image" content="https://buildinelsalvador.com/assets/images/social-share/og-home.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/assets/css/tokens.css?v=memberships-1">
   <link rel="stylesheet" href="/assets/css/memberships.css?v=4">
+  <link rel="stylesheet" href="/assets/css/membership-application.css?v=762f7cf8">
+  <script defer src="/assets/js/vendor/libphonenumber-min-1.13.17.js"></script>
+  <script defer src="/assets/js/membership-application.js?v=1f2c529e"></script>
 </head>
 <body>
   <a class="skip button button-white" href="#main">Skip to content</a>
@@ -28,14 +31,14 @@
         <a href="/events">Events</a>
         <a href="/membership">Ecosystem</a>
         <a href="/stories">Community</a>
-        <a href="/memberships" aria-current="page">Memberships</a>
+        <a href="#top" aria-current="page">Membership</a>
       </div>
       <a class="button button-orange" href="#plans">View Plans</a>
     </nav>
   </header>
 
-  <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
+  <main id="main"><div id="catalog-view">
+    <section id="top" class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-layout">
         <div>
           <p class="overline">Build in El Salvador Memberships</p>
@@ -43,7 +46,7 @@
           <p class="lead">Meet entrepreneurs, professionals, and investors who are building in El Salvador. Share what you know, find collaborators, and get practical help with your next step.</p>
           <div class="hero-actions">
             <a class="button button-white" href="#plans">Compare Memberships</a>
-            <a href="https://www.satlantis.io/communities/1000093/build-in-el-salvador/apply?tier=1000083">Join Free</a>
+            <a id="join-free" href="#plans" hidden>Join Free</a>
           </div>
         </div>
         <figure class="hero-photo">
@@ -56,67 +59,15 @@
       <div class="wrap">
         <div class="plans-heading">
           <div>
-            <p class="overline">Three ways to belong</p>
-            <h2 id="plans-title">Choose how you want to join.</h2>
-            <p>Start in Skool, join the private chat, or get dedicated time with the advisory team.</p>
+            <p class="overline" id="plan-overline">Membership plans</p>
+            <h2 id="plans-title" tabindex="-1">Choose how you want to join.</h2>
+            <p>Connect with fellow builders, take part in community events, or get involved as a partner.</p>
           </div>
-          <fieldset class="billing">
-            <legend class="visually-hidden">Preview membership prices by billing period</legend>
-            <label><input type="radio" name="billing" id="quarterly" checked><span>Quarterly</span></label>
-            <label><input type="radio" name="billing" id="annual"><span>Annual <small class="save">Save 17%</small></span></label>
-          </fieldset>
+          <fieldset class="billing" id="periods" hidden></fieldset>
         </div>
-        <div class="plans">
-          <article class="plan" aria-labelledby="community-title">
-            <h3 id="community-title">BIES Community</h3>
-            <p class="tagline">Get to know BIES and see what people are building in El Salvador.</p>
-            <div class="pricing">
-              <div class="price-line"><span class="amount">Free</span></div>
-              <span class="price-note">No paid subscription</span>
-            </div>
-            <ul class="perks" role="list">
-              <li>Access to the BIES Skool community</li>
-              <li>Introduce yourself, ask questions, and share ideas</li>
-            </ul>
-            <a class="button button-outline" href="https://www.satlantis.io/communities/1000093/build-in-el-salvador/apply?tier=1000083">Join Free</a>
-            <p class="application-note">Sign up on Satlantis to access Skool</p>
-          </article>
-
-          <article class="plan builder" aria-labelledby="builder-title">
-            <h3 id="builder-title">BIES Builder</h3>
-            <p class="tagline">Build relationships with people working on their own projects here.</p>
-            <div class="pricing">
-              <div class="price-line quarterly"><span class="amount">$150</span><span class="term">/ 3 months</span></div>
-              <div class="price-line annual"><span class="amount">$500</span><span class="term">/ year</span></div>
-              <span class="price-note"><span class="quarterly">Billed every 3 months in USD</span><span class="annual">Billed annually in USD · Save $100 vs. quarterly</span></span>
-            </div>
-            <ul class="perks" role="list">
-              <li>Everything in BIES Community</li>
-              <li>Access to the private BIES WhatsApp community</li>
-              <li>Share resources, get feedback, and find collaborators</li>
-            </ul>
-            <a class="button button-blue" href="https://www.satlantis.io/communities/1000093/build-in-el-salvador/apply">Apply for Builder</a>
-            <p class="application-note">Choose your plan and billing on Satlantis</p>
-          </article>
-
-          <article class="plan pioneer" aria-labelledby="pioneer-title">
-            <h3 id="pioneer-title">BIES Pioneer</h3>
-            <p class="tagline">Get dedicated time and practical advice on your next move.</p>
-            <div class="pricing">
-              <div class="price-line quarterly"><span class="amount">$300</span><span class="term">/ 3 months</span></div>
-              <div class="price-line annual"><span class="amount">$1,000</span><span class="term">/ year</span></div>
-              <span class="price-note"><span class="quarterly">Billed every 3 months in USD</span><span class="annual">Billed annually in USD · Save $200 vs. quarterly</span></span>
-            </div>
-            <ul class="perks" role="list">
-              <li>Everything in BIES Builder</li>
-              <li>One private 60-minute call each month with the BIES advisory team</li>
-              <li>Feedback on a specific project, challenge, or decision</li>
-            </ul>
-            <a class="button button-orange" href="https://www.satlantis.io/communities/1000093/build-in-el-salvador/apply">Apply for Pioneer</a>
-            <p class="application-note">Choose your plan and billing on Satlantis</p>
-          </article>
-        </div>
+        <div id="cards" class="plans"></div>
         <p class="plans-terms">Before joining, review the <a href="/membership-terms">BIES Membership Terms</a> and <a href="/privacy">Privacy Notice</a>.</p>
+        <div class="sources"><span id="sync" role="status"></span><button class="textbtn" id="refresh" type="button">Refresh prices</button><a href="https://www.satlantis.io/communities/1000093/build-in-el-salvador" target="_blank" rel="noopener noreferrer">BIES on Satlantis</a></div>
       </div>
     </section>
 
@@ -128,12 +79,12 @@
           <p>Start with a conversation, whether you’re exploring your first project, growing a business, or looking for a way to contribute.</p>
           <dl class="how">
             <div>
-              <dt>Introduce yourself in Skool</dt>
+              <dt>Introduce yourself to BIES</dt>
               <dd>Share what you’re working on, where you could use help, and what you can offer other members.</dd>
             </div>
             <div>
-              <dt>Apply for Builder or Pioneer</dt>
-              <dd>Submit your application on Satlantis for BIES review. Once payment is confirmed, we’ll send you a link to book a 15-minute onboarding call with Michael or another BIES team member.</dd>
+              <dt>Book your membership interview</dt>
+              <dd>After you apply, choose a time on Calendly for a 15-minute interview with Michael or another BIES team member. If your paid application is approved, BIES staff will share payment instructions for your plan.</dd>
             </div>
           </dl>
         </div>
@@ -156,19 +107,19 @@
         <div class="faq">
           <details>
             <summary>Can I start free and upgrade later?</summary>
-            <p>Yes. Join Community to get to know BIES on Skool. You can apply for Builder or Pioneer whenever you’re ready.</p>
+            <p>Yes. Start with a free membership and apply for a paid plan when you’re ready.</p>
           </details>
           <details>
-            <summary>When do I book my onboarding call?</summary>
-            <p>Builder and Pioneer members book a 15-minute call after payment is confirmed. Use the same email address you used on Satlantis. Free Community members don’t need a call.</p>
+            <summary>When do I book my membership interview?</summary>
+            <p>After you submit your application, choose a time on Calendly. Use the same email address you entered on your application.</p>
           </details>
           <details>
-            <summary>How do Pioneer calls work?</summary>
-            <p>Each Pioneer member gets a private, 60-minute session with the BIES advisory team each month. Annual membership includes 12 sessions, one per month.</p>
+            <summary>What should I expect in the interview?</summary>
+            <p>You’ll spend 15 minutes with Michael or another BIES team member talking about what brought you to El Salvador and how you’d like to participate.</p>
           </details>
           <details>
             <summary>How does billing work?</summary>
-            <p>Builder is $150 every 3 months or $500 per year. Pioneer is $300 every 3 months or $1,000 per year. Annual billing saves $100 for Builder or $200 for Pioneer compared with four quarterly payments. Choose quarterly or annual billing when you apply on Satlantis.</p>
+            <p>The plan cards show current Satlantis prices for the billing period you choose. If BIES approves your application for a paid plan, the team will share payment instructions.</p>
           </details>
           <details>
             <summary>Where can I meet the community in person?</summary>
@@ -177,7 +128,12 @@
         </div>
       </div>
     </section>
-  </main>
+  </div>
+<section class="stage wrap" id="stage" hidden aria-label="Membership application">
+<button type="button" id="back" class="textbtn back">Back to plans</button><div id="offer-change" role="status" class="change" hidden></div>
+<div class="stagegrid"><aside class="side"><div class="kicker">Your selection</div><h2 id="chosen-name"></h2><div class="price" id="chosen-price"></div><p id="chosen-hint"></p><ul class="steps" id="steps"></ul></aside><div class="sheet" id="sheet"></div></div></section>
+<noscript>Enable JavaScript to apply on this website. <a href="https://www.satlantis.io/communities/1000093/build-in-el-salvador">View the BIES community on Satlantis.</a></noscript>
+</main>
 
   <footer class="footer">
     <div class="wrap footer-layout">

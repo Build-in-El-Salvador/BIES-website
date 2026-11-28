@@ -1,0 +1,100 @@
+import {verifiedApplicant} from './membership-identity.js';
+import {json,sameOrigin,PUBLIC_HOSTS} from './admin-lib.js';
+import {digest,loadCatalog,PERIODS,TERMS_VERSION} from './membership-catalog.js';
+import {boundedBytes,calendlyBooking,signedDelivery,receiptPattern} from './membership-calendly.js';
+
+export const INTERVIEW_EVENT_TYPE = 'https://api.calendly.com/event_types/58f34de2-4cac-4b86-bdd0-8b69874934b3';
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function parse(bytes) {
+  try { return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)); } catch { return null; }
+}
+export function makeEntry(tier,body){
+  const {period,version,answers,termsVersion,account}=body;
+  if(!tier || version!==tier.version || termsVersion!==TERMS_VERSION || (tier.isPaid?(!PERIODS.includes(period)||!Number.isSafeInteger(tier[period+'Amount'])):period!=='free'))return {error:'offer_changed'};
+  if(body.accepted!==true || typeof account!=='boolean' || !Array.isArray(answers) || answers.length!==tier.questions.length)return {error:'invalid_application'};
+  const fields=[];
+  for(const [i,q] of tier.questions.entries()){
+    const value=answers[i];
+    if(q.answerType==='agree-check'){
+      if(typeof value!=='boolean'||(q.required&&!value))return {error:'invalid_application'};
+    }else{
+      const max=q.bookingField==='name'?150:q.answerType==='email'?254:2000;
+      if(typeof value!=='string'||value.length>max||(q.required&&!value.trim()))return {error:'invalid_application'};
+      if(value && q.answerType==='email'&&!EMAIL.test(value))return {error:'invalid_email'};
+      if(q.bookingField==='location'&&!/^\+[1-9]\d{6,14}$/.test(value))return {error:'invalid_phone'};
+      if(value&&q.answerType==='url'){try{if(!['http:','https:'].includes(new URL(value).protocol))throw Error();}catch{return {error:'invalid_url'};}}
+    }
+    fields.push({label:q.label,answer:typeof value==='string'?value.trim():value});
+  }
+  return {entry:{tierId:tier.id,tier:tier.name,period,amount:tier.isPaid?tier[period+'Amount']:0,currency:tier.currency,
+    offerVersion:version,termsVersion,termsAcceptedAt:new Date().toISOString(),reportedExistingAccount:account,fields}};
+}
+function store(env,op,data){
+  const stub=env.MEMBERSHIP_APPLICATIONS.get(env.MEMBERSHIP_APPLICATIONS.idFromName('bies-applications'));
+  return stub.fetch('https://store.internal/',{method:'POST',body:JSON.stringify({op,...data})});
+}
+async function reviewerAllowed(req,env){
+  const key=env.MEMBERSHIP_REVIEW_KEY;
+  if(typeof key!=='string'||key.length<32)return false;
+  const given=req.headers.get('Authorization')||'';
+  if(!given.startsWith('Bearer ')||given.length>512)return false;
+  const h=await crypto.subtle.importKey('raw',new TextEncoder().encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+  const signed=await crypto.subtle.sign('HMAC',h,new TextEncoder().encode(key));
+  return crypto.subtle.verify('HMAC',h,signed,new TextEncoder().encode(given.slice(7)));
+}
+export async function membershipRoute(request,env,ctx){
+  const url=new URL(request.url);
+  try{
+    if(!PUBLIC_HOSTS.includes(url.hostname) && !['localhost','127.0.0.1','[::1]'].includes(url.hostname))return json({error:'not_found'},404);
+    if(url.pathname==='/api/membership-plans'){
+      if(request.method!=='GET')return json({error:'method_not_allowed'},405);
+      return json(await loadCatalog(request,ctx));
+    }
+    if(!env.MEMBERSHIP_APPLICATIONS)return json({error:'unavailable'},503);
+    if(url.pathname==='/api/membership-calendly'){
+      if(request.method!=='POST')return json({error:'method_not_allowed'},405);
+      if(!env.CALENDLY_MEMBERSHIP_SIGNING_KEY)return json({error:'unavailable'},503);
+      const bytes=await boundedBytes(request,65536);
+      if(!bytes)return json({error:'invalid_body'},400);
+      if(!await signedDelivery(bytes,request.headers.get('Calendly-Webhook-Signature'),env.CALENDLY_MEMBERSHIP_SIGNING_KEY))return json({error:'unauthorized'},401);
+      const message=parse(bytes);
+      if(!message)return json({error:'invalid_body'},400);
+      const booking=calendlyBooking(message,INTERVIEW_EVENT_TYPE);
+      if(booking){
+        const saved=await store(env,'book',{booking});
+        if(!saved.ok)return json({error:'unavailable'},503);
+      }
+      return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
+    }
+    const review=url.pathname==='/api/admin/membership-applications';
+    if(!review && url.pathname!=='/api/membership-applications')return json({error:'not_found'},404);
+    if(request.method!==(review?'GET':'POST'))return json({error:'method_not_allowed'},405);
+    if(!review&&!sameOrigin(request))return json({error:'bad_origin'},403);
+    if(!env.MEMBERSHIP_LIMIT)return json({error:'unavailable'},503);
+    const limit=await env.MEMBERSHIP_LIMIT.limit({key:(review?'review:':'apply:')+(request.headers.get('CF-Connecting-IP')||'local')});
+    if(!limit.success)return json({error:'too_many_attempts'},429,0,{'Retry-After':'60'});
+    if(review){
+      if(!await reviewerAllowed(request,env))return json({error:'unauthorized'},401);
+      const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);
+      if(!Number.isSafeInteger(before)||before<1)return json({error:'invalid_cursor'},400);
+      const result=await store(env,'list',{before});
+      return json(await result.json(),result.status);
+    }
+    if(!env.CALENDLY_MEMBERSHIP_SIGNING_KEY)return json({error:'booking_unavailable'},503);
+    const bytes=await boundedBytes(request,49152);
+    const body=bytes && parse(bytes);
+    if(!body || !receiptPattern.test(body.id) || !Number.isSafeInteger(body.tierId) || !Array.isArray(body.answers))return json({error:'invalid_application'},400);
+    if(!env.BIES_MEMBERSHIP_BRIDGE_KEY || env.BIES_MEMBERSHIP_BRIDGE_KEY.length<32)return json({error:'unavailable'},503);
+    const pubkey=await verifiedApplicant(body.proof,body.id,url.origin,env.BIES_MEMBERSHIP_BRIDGE_KEY);
+    if(!pubkey)return json({error:'verify_account'},401);
+    const hash=await digest([pubkey,body.tierId,body.period,body.version,body.termsVersion,body.accepted,body.account,body.answers]);
+    const known=await store(env,'known',{id:body.id,hash});
+    if(known.status!==404)return json(await known.json(),known.status);
+    const catalog=await loadCatalog(request,ctx,{fresh:true});
+    const result=makeEntry(catalog.tiers.find(t=>t.id===body.tierId),body);
+    if(result.error)return json({error:result.error},result.error==='offer_changed'?409:422);
+    result.entry.verifiedPubkey=pubkey;
+    const saved=await store(env,'save',{id:body.id,hash,entry:result.entry});
+    return json(await saved.json(),saved.status);
+  }catch{return json({error:'unavailable'},503);}
+}

@@ -1,0 +1,11 @@
+.review{max-width:64rem;padding-block:2rem}
+.review h1{margin-bottom:1rem}
+.review form,.review #controls{margin-bottom:1rem}
+.review input,.review select,.review button{padding:.45rem .65rem;font:inherit;max-width:100%}
+.review button{cursor:pointer}
+.review article{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1rem 1.25rem;margin:1rem 0}
+.review article h2{font-size:1.6rem}
+.review dt{font-weight:650}
+.review dd{margin:0 0 .7rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.review p{margin:.5rem 0}
+.review summary{cursor:pointer}

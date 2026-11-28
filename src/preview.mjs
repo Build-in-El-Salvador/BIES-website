@@ -21,6 +21,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from './worker.js';
+import { localMemberships } from './membership-preview.mjs';
 import { PHOTO_PAGES } from './photos.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -92,7 +93,11 @@ const SITE = {
 const devVars = Object.fromEntries((await readFile(join(ROOT, '.dev.vars'), 'utf8').catch(() => ''))
   .split('\n').map((l) => /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]));
 
-const env = { ...devVars, SITE, ASSETS: { fetch: async (req) => {
+await mkdir(join(ROOT,'.wrangler'), {recursive:true});
+const membership = localMemberships(join(ROOT,'.wrangler','preview-memberships.sqlite'));
+await membership.cleanup();
+setInterval(() => membership.cleanup().catch(() => {}), 86400000).unref();
+const env = { ...devVars, ...membership.bindings, SITE, ASSETS: { fetch: async (req) => {
   const found = await file(decodeURIComponent(new URL(req.url).pathname));
   return found
     ? new Response(found.body, { headers: { 'Content-Type': TYPES[extname(found.full)] || 'application/octet-stream' } })
@@ -101,6 +106,8 @@ const env = { ...devVars, SITE, ASSETS: { fetch: async (req) => {
 
 async function file(path) {
   const safe = normalize(path).replace(/^(\.\.[/\\])+/, '');
+  if (safe.split('/').some(part => part.startsWith('.') && part !== '.well-known') ||
+      /^\/(?:src|node_modules)(?:\/|$)/.test(safe) || /(?:\.md|wrangler\.(?:toml|jsonc))$/i.test(safe)) return null;
   for (const candidate of [safe, `${safe}.html`, join(safe, 'index.html')]) {
     const full = join(ROOT, candidate);
     if (!full.startsWith(ROOT)) return null;

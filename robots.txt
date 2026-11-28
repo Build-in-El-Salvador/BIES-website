@@ -11,6 +11,7 @@ Disallow: /api/
 Allow: /api/events
 # The About page draws its partner logos from /api/partners the same way.
 Allow: /api/partners
+Allow: /api/membership-plans
 Disallow: /admin/
 
 # --- Appear in AI answers: retrieval + user-fetch agents (keep these open) ---

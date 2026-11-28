@@ -4,7 +4,7 @@
 {
   // Must stay exactly "bies-website": another name would create a second Worker.
   "name": "bies-website",
-  "main": "src/worker.js",
+  "main": "src/entry.js",
   // Same date the dashboard autoconfig deployed; pinned so it no longer drifts per build.
   "compatibility_date": "2026-09-08",
   // No "routes" key on purpose: the custom domains (buildinelsalvador.com, www) are managed
@@ -14,6 +14,9 @@
   // The website admin's storage (/admin/: photos, testimonials, partners). See CLAUDE.md,
   // "Website admin". The namespace is "bies-site" in the BIES Cloudflare account.
   "kv_namespaces": [{ "binding": "SITE", "id": "2991b0594e384f18882f5f626b3fd657" }],
+  "durable_objects": { "bindings": [{ "name": "MEMBERSHIP_APPLICATIONS", "class_name": "MembershipApplications" }] },
+  "migrations": [{ "tag": "membership-intake-v1", "new_sqlite_classes": ["MembershipApplications"] }],
+  "ratelimits": [{ "name": "MEMBERSHIP_LIMIT", "namespace_id": "27112801", "simple": { "limit": 12, "period": 60 } }],
   "assets": {
     // The repo root IS the website. Anything not listed in .assetsignore is public.
     "directory": ".",

@@ -8,9 +8,7 @@ A **plain static site**. No framework, no build step, no `package.json`, no
 dependencies. Hand-written HTML + CSS + a little vanilla JS. Keep it that way —
 the whole point is that anyone on the team can open a file and edit it.
 
-The one exception is `src/worker.js`: a small Cloudflare Worker script that adds a
-single JSON route, `/api/events`, for the Events page. Every page is still a
-static file.
+The Cloudflare entry point in `src/entry.js` exports the website Worker and the membership intake Durable Object. Membership setup, the app dependency and release checks are in [the membership release notes](src/MEMBERSHIP-RELEASE.md).
 
 ## Preview locally
 

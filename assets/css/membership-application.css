@@ -1,0 +1,83 @@
+.stage{padding:1.25rem 0 3.75rem;min-height:70vh}
+.back{margin:0 0 1rem}
+.stagegrid{display:grid;grid-template-columns:minmax(210px,.62fr) minmax(0,1.45fr);gap:clamp(1.25rem,4vw,3.8rem);align-items:start;max-width:998px;margin:0 auto}
+.side{color:var(--surface);border-radius:13px;background:var(--ink);padding:1.5rem;position:sticky;top:1.5rem}
+.side h2{font-size:2.5rem;margin:1rem 0 .5rem}
+.side .price{margin:.7rem 0 1rem}
+.side .unit,.side p{color:var(--memberships-on-navy)}
+.side p{font-size:.9rem}
+.side .kicker{color:var(--orange-90)}
+.steps{list-style:none;border-top:1px solid var(--memberships-inverse-rule);padding:1rem 0 0;margin:1rem 0 0}
+.steps li{padding:.25rem 0;font-size:.86rem;color:var(--memberships-on-navy)}
+.steps .current{color:var(--surface);font-weight:730}
+.steps .current::before{content:"";display:inline-block;width:6px;height:6px;background:var(--orange-200);border-radius:50%;margin-right:.5rem;vertical-align:middle}
+.sheet{background:var(--surface);border-radius:13px;border:1px solid var(--line);padding:clamp(1.25rem,3vw,2.5rem);min-width:0}
+.sheet h2{font-size:clamp(2.4rem,4vw,3rem);margin:.3rem 0 .65rem}
+.sheet .kicker{color:var(--accent-2)}
+.sheet p{color:var(--muted)}
+.notebox{border-left:3px solid var(--memberships-outline);background:var(--memberships-panel);padding:.8rem .95rem;margin:1.25rem 0;font-size:.88rem}
+.fields{display:grid;gap:1.25rem;margin:1.45rem 0}
+.field{min-width:0}
+.field>label,.check{font-size:.97rem;font-weight:650;line-height:1.45;display:block}
+.field input:not([type=checkbox]),.field textarea{border:1px solid var(--muted);border-radius:6px;width:100%;padding:.55rem .7rem;display:block;margin-top:.45rem;min-height:44px;background:var(--surface);color:var(--ink)}
+.field textarea{resize:vertical;min-height:78px}
+.star{color:var(--danger)}
+.check{display:flex;align-items:flex-start;gap:.6rem;margin:1rem 0}
+.check input{accent-color:var(--accent-2);width:18px;height:18px;flex:none;margin:.17rem 0}
+.actions{justify-content:flex-start;margin-top:1.1rem}
+.tiny{font-size:.84rem;line-height:1.45;margin:.75rem 0}
+.sheet hr{border:0;border-top:1px solid var(--line);margin:1.3rem 0}
+.method{display:flex;gap:.55rem;flex-wrap:wrap;margin:1rem 0}
+.method button[aria-pressed=true]{background:var(--accent-2);color:var(--surface)}
+.change{font-size:.88rem;background:var(--orange-60);color:var(--ink);padding:.7rem;border-radius:5px;margin:0 0 1rem}
+
+
+[hidden]{display:none!important}
+button,input,textarea{font-family:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.6}
+.plan .button-outline{background:transparent}
+.plan .button-outline:hover{background:var(--memberships-panel)}
+.sources{display:flex;align-items:center;gap:.35rem 1rem;flex-wrap:wrap;margin-top:.45rem;color:var(--muted);font-size:.813rem}
+.sources a,.textbtn{color:var(--cobalt);text-underline-offset:.2em}
+.textbtn{border:0;background:transparent;padding:.25rem 0;text-decoration:underline;font-size:inherit;font-weight:600}
+
+.stage .side{top:6rem}
+.stage .price{display:flex;align-items:baseline;gap:.4rem}
+.stage .unit{font-size:.88rem}
+.stage .kicker{font-size:.875rem;text-transform:uppercase;font-weight:700;letter-spacing:.115em}
+.stage .btn{display:inline-flex;align-items:center;justify-content:center;padding:.75rem 1.35rem;min-height:46px;font-weight:700;font-size:.94rem;border-radius:999px;border:1px solid var(--cobalt);background:var(--cobalt);color:var(--surface);text-decoration:none;line-height:1.25}
+.stage .btn.quiet{background:var(--surface);color:var(--cobalt);border-color:var(--memberships-outline)}
+.stage .btn[aria-pressed="true"]{background:var(--cobalt);color:var(--surface)}
+.stage .sheet a:not(.btn){color:var(--cobalt)}
+.stage .field input,.stage .field textarea{font:inherit}
+.account-choice{min-inline-size:0;margin:1.25rem 0;padding:0 0 1.25rem;border:0;border-bottom:1px solid var(--line)}
+.account-choice legend{display:block;max-width:100%;padding:0;font-size:1.1rem;color:var(--ink);font-weight:700;line-height:1.4}
+.account-answers,.account-links{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin-top:.8rem}
+.account-answers label{display:flex;align-items:center;gap:.5rem;padding:.5rem .8rem;min-height:42px;border:1px solid var(--memberships-outline);border-radius:9px;cursor:pointer;font-size:.9rem;font-weight:600;color:var(--ink)}
+.account-answers label:has(input:checked){border-color:var(--cobalt);background:var(--memberships-panel);color:var(--cobalt)}
+.account-answers input{width:1rem;height:1rem;accent-color:var(--cobalt);margin:0}
+.account-panel{margin-top:.9rem;padding:.95rem 1rem;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.account-panel .account-links{margin:0}
+.account-panel .btn{min-height:40px;padding:.55rem .9rem}
+.account-panel .field{margin-top:1rem}
+.account-panel .tiny{margin:.5rem 0 0}
+.phone-row{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:stretch;gap:.5rem;margin-top:.45rem}
+.stage .phone-row input{margin-top:0;min-width:0}
+.phone-row select{width:100%;min-width:0;min-height:44px;padding:.55rem 1.8rem .55rem .65rem;border:1px solid var(--muted);border-radius:6px;color:var(--ink);font:inherit;background-color:var(--surface);background-repeat:no-repeat;background-position:right .65rem center;text-overflow:ellipsis}
+.phone-row select:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+@media(max-width:480px){.phone-row{grid-template-columns:1fr;gap:.4rem}}
+@media(max-width:760px){.stagegrid{grid-template-columns:1fr;gap:.8rem}
+.stage .side{position:static;padding:1rem 1.2rem}
+.side .kicker,.side p,.side .steps{display:none}
+.side h2{display:inline;font-size:1.5rem;margin:0}
+.stage .side .price{display:inline-flex;margin:0 0 0 .6rem}
+.side .amount{font:700 1rem var(--font-body)}}
+
+@media(max-width:860px){.site-header .nav-links{display:flex}
+.site-header .nav-links a:not([aria-current]){display:none}
+.site-header .nav{gap:.5rem}
+.site-header .nav-links a{font-size:.87rem}}
+html:has(#plans:target){scroll-behavior:auto}
+
+.billing input:focus-visible + span{outline:2px solid var(--accent-2);outline-offset:2px}

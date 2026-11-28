@@ -26,6 +26,7 @@
  * "status" (organizer event properties) and map coordinates.
  */
 
+import { membershipRoute } from './membership-routes.js';
 import { isSitePath, siteRoute } from './admin.js';
 import { PHOTO_PAGES, pageWithPhotos, withPhotos } from './photos.js';
 import { withFeaturedEvents } from '../assets/js/featured-events.js';
@@ -65,6 +66,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/events') return eventsRoute(request, env, ctx);
     if (pathname === '/.well-known/nostr.json') return nip05Route(request);
+    if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
     if (isSitePath(pathname)) return siteRoute(request, env, ctx);
     if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
     const page = EVENT_PAGE_RE.exec(pathname);

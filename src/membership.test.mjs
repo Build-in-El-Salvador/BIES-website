@@ -1,0 +1,155 @@
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { createHmac,randomUUID } from 'node:crypto';
+import { calendlyBooking,signedDelivery } from './membership-calendly.js';
+import { verifiedApplicant } from './membership-identity.js';
+import { publicCatalog,TERMS_VERSION } from './membership-catalog.js';
+import { makeEntry,membershipRoute,INTERVIEW_EVENT_TYPE } from './membership-routes.js';
+import { localMemberships } from './membership-preview.mjs';
+
+const site='https://buildinelsalvador.com';
+const key='membership-test-only-'.repeat(3);
+const pubkey='f'.repeat(64);
+function sign(text){return createHmac('sha256',key).update(text).digest('hex');}
+function proof(id,overrides={}){
+  const payload=Buffer.from(JSON.stringify({id,site,pubkey,purpose:'bies-membership-application-v1',exp:Math.floor(Date.now()/1000)+3600,...overrides})).toString('base64url');
+  return payload+'.'+sign(payload);
+}
+function fixture(){
+  const rows=[];
+  function ref(value){
+    const n=rows.length;rows.push(null);
+    rows[n]=Array.isArray(value)?value.map(ref):value && typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,ref(v)])):value;
+    return n;
+  }
+  const tier={communityId:1000093,id:10,isHidden:false,isPaid:true,name:'Build',description:'Community ✅ Directory',currency:'USD',quarterlyAmount:15000,
+    registrationQuestions:{questions:[{label:'Profile image',answerType:'url',required:true},{label:'What brings you here?',answerType:'text',required:true}]}};
+  ref({community:{id:1000093},tiers:[tier,{...tier,id:11,isHidden:true}],privateNote:'fixture-private'});
+  return {nodes:[{data:rows}]};
+}
+const tier={...publicCatalog(fixture()).tiers[0],version:'v1'};
+function form(id=randomUUID()){return {id,tierId:10,period:'quarterly',termsVersion:TERMS_VERSION,version:'v1',accepted:true,account:false,answers:['Test Applicant','test@example.invalid','+50370000000','Example'],proof:proof(id)};}
+function delivery(ref,id=randomUUID(),opts={}){
+  const idURI=id=>'https://api.calendly.com/scheduled_events/'+id+'/invitees/'+id;
+  return {event:opts.canceled?'invitee.canceled':'invitee.created',created_at:'2026-11-25T00:00:00Z',payload:{
+    uri:idURI(id),created_at:opts.created||'2026-11-25T00:00:00Z',scheduled_event:{event_type:INTERVIEW_EVENT_TYPE,start_time:opts.start||'2026-12-19T10:00:00Z'},
+    old_invitee:opts.previous?idURI(opts.previous):null,new_invitee:opts.next?idURI(opts.next):null,rescheduled:!!opts.rescheduled,
+    tracking:{utm_source:'bies-membership',utm_content:ref}}};
+}
+test('Catalog exposes public offers, omits photos and internal fields, and preserves live application questions',()=>{
+  const projected=publicCatalog(fixture());
+  assert.equal(projected.tiers.length,1);
+  assert.deepEqual(projected.tiers[0].questions.map(q=>q.label),['Name','Email','Phone','What brings you here?']);
+  assert.equal(projected.tiers[0].quarterlyAmount,15000);
+  assert.ok(!JSON.stringify(projected).includes('fixture-private'));
+});
+test('Worker validates contact fields, permissions, terms and the current server price',()=>{
+  const b=form();
+  assert.equal(makeEntry(tier,{...b,amount:1}).entry.amount,15000);
+  assert.equal(makeEntry(tier,{...b,version:'old'}).error,'offer_changed');
+  assert.equal(makeEntry(tier,{...b,period:'monthly'}).error,'offer_changed');
+  for(const invalid of [{accepted:false},{account:null},{answers:b.answers.slice(1)},{answers:['',...b.answers.slice(1)]}])assert.ok(makeEntry(tier,{...b,...invalid}).error);
+  assert.equal(makeEntry(tier,{...b,answers:['Test','test@example.invalid','70000000','answer']}).error,'invalid_phone');
+});
+test('Account proof is limited to this site, request and validity period',async()=>{
+  const id=randomUUID(),credential=proof(id);
+  assert.equal(await verifiedApplicant(credential,id,site,key),pubkey);
+  for(const invalid of [null,'invalid',proof(id,{purpose:'other'}),proof(id,{exp:1}),proof(randomUUID()),proof(id,{site:'https://www.buildinelsalvador.com'})])assert.equal(await verifiedApplicant(invalid,id,site,key),null);
+});
+test('Calendly signatures authenticate exact bytes and current timestamp',async()=>{
+  const raw='{"test":true}',bytes=Buffer.from(raw),stamp=Math.floor(Date.now()/1000);
+  const header='t='+stamp+',v1='+sign(stamp+'.'+raw);
+  assert.ok(await signedDelivery(bytes,header,key));
+  assert.equal(await signedDelivery(bytes,header,key,(stamp+181)*1000),false);
+  assert.equal(await signedDelivery(bytes,null,key),false);
+  assert.equal(await signedDelivery(Buffer.from(raw+' '),header,key),false);
+  const other=delivery(randomUUID());other.payload.scheduled_event.event_type='other';
+  assert.equal(calendlyBooking(other,INTERVIEW_EVENT_TYPE),null);
+});
+test('Private intake handles concurrent retries, separates prospects and preserves the latest booking across unordered deliveries',async()=>{
+  const local=localMemberships(),env=local.bindings;
+  const stub=env.MEMBERSHIP_APPLICATIONS.get('test');
+  const call=(op,data)=>stub.fetch('https://store.internal/',{method:'POST',body:JSON.stringify({op,...data})});
+  const id=randomUUID(),entry=makeEntry(tier,form(id)).entry;
+  const submissions=await Promise.all([1,2,3].map(()=>call('save',{id,hash:'form',entry}).then(r=>r.json())));
+  assert.equal(new Set(submissions.map(r=>r.bookingRef)).size,1);
+  assert.equal((await call('known',{id,hash:'different'})).status,409);
+  const ref=submissions[0].bookingRef;
+  const items=async()=>(await (await call('list',{before:Number.MAX_SAFE_INTEGER})).json()).items;
+  const status=async()=>(await items())[0].status;
+  const send=body=>call('book',{booking:calendlyBooking(body,INTERVIEW_EVENT_TYPE)});
+  assert.equal(await status(),'applied');
+  await send(delivery(randomUUID()));
+  assert.equal(await status(),'applied');
+  const a=randomUUID(),b=randomUUID();
+  // The replacement can arrive first without UTM metadata.
+  await send(delivery(null,b,{previous:a,start:'2026-12-20T10:00:00Z'}));
+  assert.equal(await status(),'applied');
+  await send(delivery(ref,a));
+  assert.equal(await status(),'interview_booked');
+  await send(delivery(ref,a,{canceled:true,rescheduled:true,next:b}));
+  await send(delivery(ref,a));
+  assert.equal((await items())[0].interviewAt,Date.parse('2026-12-20T10:00:00Z'));
+  await send(delivery(null,b,{previous:a,canceled:true}));
+  await send(delivery(null,b,{previous:a}));
+  assert.equal(await status(),'interview_canceled');
+  assert.equal((await items()).length,1);
+  await local.cleanup();
+});
+test('Public API requires staff authorization, identity verification and signed booking confirmation',async()=>{
+  const env={...localMemberships().bindings,CALENDLY_MEMBERSHIP_SIGNING_KEY:key,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key};
+  const post=(path,body,headers={})=>membershipRoute(new Request(site+path,{method:'POST',headers:{Origin:site,'Content-Type':'application/json',...headers},body:JSON.stringify(body)}),env,{});
+  const review=await membershipRoute(new Request(site+'/api/admin/membership-applications'),env,{});
+  assert.equal(review.status,401);assert.equal(review.headers.get('cache-control'),'no-store');
+  assert.equal((await post('/api/membership-applications',{...form(),proof:null})).status,401);
+  assert.equal((await post('/api/membership-applications',form(),{Origin:'https://example.invalid'})).status,403);
+  assert.equal((await post('/api/membership-calendly',delivery(randomUUID()))).status,401);
+  assert.equal((await membershipRoute(new Request(site+'/api/admin/membership-applications',{method:'PATCH'}),env,{})).status,405);
+});
+test('Submitting after a Satlantis price change requires consent to the new offer; a saved retry survives a provider outage',async t=>{
+  let source=fixture(), available=true;
+  t.mock.method(globalThis,'fetch',async()=>available?Response.json(source):new Response(null,{status:503}));
+  const previous=globalThis.caches;
+  globalThis.caches={default:{match:async()=>null,put:async()=>{}}};
+  t.after(()=>{if(previous)globalThis.caches=previous;else delete globalThis.caches;});
+  const env={...localMemberships().bindings,CALENDLY_MEMBERSHIP_SIGNING_KEY:key,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key};
+  const ctx={waitUntil:()=>{}};
+  const offer=async()=>(await (await membershipRoute(new Request(site+'/api/membership-plans'),env,ctx)).json()).tiers[0];
+  const body={...form(),version:(await offer()).version};
+  const post=()=>membershipRoute(new Request(site+'/api/membership-applications',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,ctx);
+  const rows=source.nodes[0].data;rows[rows[rows[rows[0].tiers][0]].quarterlyAmount]=17500;
+  const changed=await post();assert.equal(changed.status,409);assert.equal((await changed.json()).error,'offer_changed');
+  body.version=(await offer()).version;
+  body.accepted=false;assert.equal((await post()).status,422);
+  body.accepted=true;const receipt=await (await post()).json();assert.ok(receipt.bookingRef);
+  available=false;assert.deepEqual(await (await post()).json(),receipt);
+  const staff=new Request(site+'/api/admin/membership-applications',{headers:{Authorization:'Bearer '+key}});
+  const list=await (await membershipRoute(staff,env,ctx)).json();
+  assert.equal(list.items.length,1);assert.equal(list.items[0].amount,17500);
+  assert.equal(list.items[0].verifiedPubkey,pubkey);assert.equal(list.items[0].status,'applied');
+  assert.ok(!JSON.stringify(list).includes(body.proof));
+});
+
+test('Daily retention removes inactive booked applications, associated bookings and aged unmatched deliveries',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'bies-member-retention-')), file=join(dir,'test.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const local=localMemberships(file),stub=local.bindings.MEMBERSHIP_APPLICATIONS.get('test');
+  const call=(op,data)=>stub.fetch('https://store.internal/',{method:'POST',body:JSON.stringify({op,...data})});
+  const expired=randomUUID(),recent=randomUUID(),entry=makeEntry(tier,form()).entry;
+  const a=await (await call('save',{id:expired,hash:'old',entry})).json();
+  await call('save',{id:recent,hash:'current',entry});
+  await call('book',{booking:calendlyBooking(delivery(a.bookingRef),INTERVIEW_EVENT_TYPE)});
+  await call('book',{booking:calendlyBooking(delivery(null,randomUUID(),{previous:randomUUID()}),INTERVIEW_EVENT_TYPE)});
+  const db=new DatabaseSync(file);
+  try{
+    db.prepare('UPDATE applications SET updated_at=0 WHERE request_id=?').run(expired);
+    db.exec('UPDATE bookings SET observed=0 WHERE ref IS NULL');
+    await local.cleanup();
+    assert.deepEqual(db.prepare('SELECT request_id FROM applications').all().map(r=>r.request_id),[recent]);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count,0);
+  }finally{db.close();}
+});
