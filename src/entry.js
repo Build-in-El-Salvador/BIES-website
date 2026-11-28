@@ -6,7 +6,7 @@ export { default } from './worker.js';
 export class MembershipApplications extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.store = new ApplicationStore(ctx);
+    this.store = new ApplicationStore(ctx,env);
   }
   fetch(request) { return this.store.fetch(request); }
   alarm() { return this.store.alarm(); }

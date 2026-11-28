@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { MembershipApplications } from './membership-store.js';
 
-export function localMemberships(filename=':memory:') {
+export function localMemberships(filename=':memory:', env={}) {
   const db = new DatabaseSync(filename);
   let alarm = null;
   const storage = {
@@ -18,10 +18,10 @@ export function localMemberships(filename=':memory:') {
     getAlarm:async () => alarm,
     setAlarm:async time => { alarm=time; },
   };
-  const object = new MembershipApplications({storage});
+  const object = new MembershipApplications({storage},env);
   const limits = new Map();
   return {
-    cleanup:() => object.alarm(),
+    cleanup:() => { alarm=null; return object.alarm(); },
     bindings:{
       MEMBERSHIP_APPLICATIONS:{
         idFromName:name => name,

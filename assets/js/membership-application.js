@@ -283,6 +283,8 @@ let accountView=()=>{};
 function resetIdentity(){
   channel?.close();proof=null;expires=0;accountView=()=>{};
   intent=crypto.randomUUID();
+  channel=null;
+  if(!('BroadcastChannel' in window))return;
   channel=new BroadcastChannel('bies-membership-'+intent);
   channel.onmessage=event=>{
     const candidate=event.data?.proof;
@@ -303,27 +305,23 @@ function addAccountChoice(form,emailField,emailLabel,emailQuestion){
   const choices=el('div',undefined,'account-answers');
   const panel=el('div',undefined,'account-panel');
   panel.id='returning-account-options';
-  const intro=el('p','','tiny'),ways=el('div',undefined,'account-links');
+  const ways=el('div',undefined,'account-links');
   const connected=el('p','','tiny');connected.setAttribute('role','status');
-  panel.append(intro,ways,connected);
-  function accountLink(method,label){
+  panel.append(ways,connected);
+  function accountLink(){
     const appOrigin=location.origin==='http://localhost:8788'?'http://localhost:5173':'https://app.buildinelsalvador.com';
     const url=new URL('/membership-connect',appOrigin);
-    url.search=new URLSearchParams({id:intent,site:location.origin,method});
-    return link(label,url.href,'btn quiet');
+    url.search=new URLSearchParams({id:intent,site:location.origin,method:'nostr'});
+    return link('Link Nostr account',url.href,'btn quiet');
   }
   accountView=()=>{
     const existing=hasExistingAccount===true, verified=proof && expires>Date.now()/1000;
-    panel.hidden=hasExistingAccount===null;
+    panel.hidden=!existing;
     emailLabel.firstChild.textContent=existing?'Contact email':emailQuestion.label;
     if(existing)panel.append(emailField);else holder.after(emailField);
-    intro.textContent=existing?'Already on Satlantis? Use the signer for that account to keep the same Nostr key. You can also sign in with the email on your BIES account.':'Verify your email in the BIES app to create your Nostr account. Return here to finish your application.';
     ways.replaceChildren();
-    if(!verified){
-      if(existing)ways.append(accountLink('nostr','Sign in with Nostr'));
-      ways.append(accountLink('email',existing?'Sign in with email':'Create my BIES account'));
-    }
-    connected.textContent=verified?'BIES account connected.':'Sign-in opens in a new tab. If the app takes you to its home screen, reopen this link to finish connecting.';
+    if(existing && !verified)ways.append(accountLink());
+    connected.textContent=verified?'Nostr account linked.':existing?'Use your Nostr signer in the new tab, then return here.':'';
   };
   for(const [value,caption] of [[true,'Yes, I have an account'],[false,'No, I’m new']]){
     const option=el('label'),radio=el('input');
@@ -378,8 +376,8 @@ function renderForm(t){
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submitting)return;
-    if(!proof || expires<=Date.now()/1000){
-      accountView();status.textContent='Connect your BIES account at the top of the form, then apply.';
+    if(hasExistingAccount===true && (!proof || expires<=Date.now()/1000)){
+      accountView();status.textContent='Link your Nostr account at the top of the form, then apply.';
       form.querySelector('.account-links a')?.focus();channel?.postMessage('ready');return;
     }
     const phoneQuestion=qs.find(q=>q.bookingField==='location');
@@ -396,7 +394,7 @@ function renderForm(t){
     status.textContent='Saving your application…';
     try{
       const id=intent;
-      const response=await fetch('/api/membership-applications',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',body:JSON.stringify({...body,id,proof}),signal:AbortSignal.timeout(18000)});
+      const response=await fetch('/api/membership-applications',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',body:JSON.stringify({...body,id,...(hasExistingAccount?{proof}:{})}),signal:AbortSignal.timeout(18000)});
       const receipt=await response.json();
       if(response.ok && receipt.ok===true && typeof receipt.bookingRef==='string'){
         destination.searchParams.set('utm_source','bies-membership');

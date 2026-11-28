@@ -4,11 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Membership applications | BIES</title>
 <link rel="stylesheet" href="/assets/css/tokens.css?v=memberships-1"><link rel="stylesheet" href="/assets/css/memberships.css?v=4"><link rel="stylesheet" href="/assets/css/membership-review.css?v=332cfdeb">
-<script src="/assets/js/membership-review.js?v=ce56ac2a" defer></script>
+<script src="/assets/js/membership-review.js?v=e3b83b66" defer></script>
 </head>
 <body><main class="wrap review">
 <h1>Membership applications</h1>
 <form id="access"><label for="key">Membership reviewer key</label> <input type="password" id="key" required autocomplete="off"> <button type="submit">Open applications</button></form>
-<div id="controls" hidden><button id="reload">Refresh</button> <button id="lock">Lock</button></div>
+<div id="controls" hidden><label for="filter">Applications</label> <select id="filter"><option value="open">Under review</option><option value="declined">Declined</option><option value="all">All</option></select> <button id="reload">Refresh</button> <button id="lock">Lock</button></div>
 <p id="status" role="status"></p><div id="list"></div><button id="more" hidden>Load more</button>
 </main></body></html>

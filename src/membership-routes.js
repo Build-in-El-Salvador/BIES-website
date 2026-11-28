@@ -68,16 +68,25 @@ export async function membershipRoute(request,env,ctx){
     }
     const review=url.pathname==='/api/admin/membership-applications';
     if(!review && url.pathname!=='/api/membership-applications')return json({error:'not_found'},404);
-    if(request.method!==(review?'GET':'POST'))return json({error:'method_not_allowed'},405);
-    if(!review&&!sameOrigin(request))return json({error:'bad_origin'},403);
+    if(!(review?['GET','PATCH']:['POST']).includes(request.method))return json({error:'method_not_allowed'},405);
+    if(request.method!=='GET'&&!sameOrigin(request))return json({error:'bad_origin'},403);
     if(!env.MEMBERSHIP_LIMIT)return json({error:'unavailable'},503);
     const limit=await env.MEMBERSHIP_LIMIT.limit({key:(review?'review:':'apply:')+(request.headers.get('CF-Connecting-IP')||'local')});
     if(!limit.success)return json({error:'too_many_attempts'},429,0,{'Retry-After':'60'});
     if(review){
       if(!await reviewerAllowed(request,env))return json({error:'unauthorized'},401);
+      if(request.method==='PATCH'){
+        const bytes=await boundedBytes(request,1024);
+        const change=bytes && parse(bytes);
+        if(!change || !receiptPattern.test(change.id) || !['open','declined'].includes(change.decision))return json({error:'invalid_decision'},400);
+        const result=await store(env,'decide',{id:change.id,decision:change.decision});
+        return json(await result.json(),result.status);
+      }
+      const filter=url.searchParams.get('filter')||'all';
+      if(!['all','open','declined'].includes(filter))return json({error:'invalid_filter'},400);
       const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);
       if(!Number.isSafeInteger(before)||before<1)return json({error:'invalid_cursor'},400);
-      const result=await store(env,'list',{before});
+      const result=await store(env,'list',{before,filter});
       return json(await result.json(),result.status);
     }
     const bytes=await boundedBytes(request,49152);
@@ -85,15 +94,17 @@ export async function membershipRoute(request,env,ctx){
     if(!body || !receiptPattern.test(body.id) || !Number.isSafeInteger(body.tierId) || !Array.isArray(body.answers))return json({error:'invalid_application'},400);
     if(!env.BIES_MEMBERSHIP_BRIDGE_KEY || env.BIES_MEMBERSHIP_BRIDGE_KEY.length<32)return json({error:'unavailable'},503);
     const pubkey=await verifiedApplicant(body.proof,body.id,url.origin,env.BIES_MEMBERSHIP_BRIDGE_KEY);
-    if(!pubkey)return json({error:'verify_account'},401);
+    if((body.account!==false || body.proof!=null) && !pubkey)return json({error:'verify_account'},401);
     const hash=await digest([pubkey,body.tierId,body.period,body.version,body.termsVersion,body.accepted,body.account,body.answers]);
     const known=await store(env,'known',{id:body.id,hash});
     if(known.status!==404)return json(await known.json(),known.status);
     const catalog=await loadCatalog(request,ctx,{fresh:true});
-    const result=makeEntry(catalog.tiers.find(t=>t.id===body.tierId),body);
+    const tier=catalog.tiers.find(t=>t.id===body.tierId);
+    const result=makeEntry(tier,body);
     if(result.error)return json({error:result.error},result.error==='offer_changed'?409:422);
-    result.entry.verifiedPubkey=pubkey;
-    const saved=await store(env,'save',{id:body.id,hash,entry:result.entry});
+    if(pubkey)result.entry.verifiedPubkey=pubkey;
+    const email=pubkey?null:result.entry.fields[tier.questions.findIndex(q=>q.bookingField==='email')].answer.toLowerCase();
+    const saved=await store(env,'save',{id:body.id,hash,entry:result.entry,email});
     return json(await saved.json(),saved.status);
   }catch{return json({error:'unavailable'},503);}
 }

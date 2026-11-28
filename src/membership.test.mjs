@@ -105,10 +105,10 @@ test('Public API requires staff authorization, identity verification and signed 
   const post=(path,body,headers={})=>membershipRoute(new Request(site+path,{method:'POST',headers:{Origin:site,'Content-Type':'application/json',...headers},body:JSON.stringify(body)}),env,{});
   const review=await membershipRoute(new Request(site+'/api/admin/membership-applications'),env,{});
   assert.equal(review.status,401);assert.equal(review.headers.get('cache-control'),'no-store');
-  assert.equal((await post('/api/membership-applications',{...form(),proof:null})).status,401);
+  assert.equal((await post('/api/membership-applications',{...form(),account:true,proof:null})).status,401);
   assert.equal((await post('/api/membership-applications',form(),{Origin:'https://example.invalid'})).status,403);
   assert.equal((await post('/api/membership-calendly',delivery(randomUUID()))).status,401);
-  assert.equal((await membershipRoute(new Request(site+'/api/admin/membership-applications',{method:'PATCH'}),env,{})).status,405);
+  assert.equal((await membershipRoute(new Request(site+'/api/admin/membership-applications',{method:'PATCH'}),env,{})).status,403);
 });
 test('Submitting after a Satlantis price change requires consent to the new offer; a saved retry survives a provider outage',async t=>{
   let source=fixture(), available=true;
@@ -152,4 +152,49 @@ test('Daily retention removes inactive booked applications, associated bookings 
     assert.deepEqual(db.prepare('SELECT request_id FROM applications').all().map(r=>r.request_id),[recent]);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count,0);
   }finally{db.close();}
+});
+
+test('An unlinked new application books immediately, retries the private reservation and can be reopened',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'bies-review-')),file=join(dir,'private.sqlite');
+  const db=new DatabaseSync(file);
+  t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
+  const local=localMemberships(file,{BIES_MEMBERSHIP_BRIDGE_KEY:key});
+  const env={...local.bindings,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key};
+  let deliver=false,attempts=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url).includes('app.buildinelsalvador.com')){
+      attempts++;
+      assert.equal(opts.headers['X-BIES-Provision-Signature'],sign(opts.body));
+      assert.equal(opts.redirect,'manual');
+      assert.equal(JSON.parse(opts.body).email,'test@example.invalid');
+      return new Response(null,{status:deliver?204:503});
+    }
+    return Response.json(fixture());
+  });
+  const previous=globalThis.caches;
+  globalThis.caches={default:{match:async()=>null,put:async()=>{}}};
+  t.after(()=>{if(previous)globalThis.caches=previous;else delete globalThis.caches;});
+  const route=(path,method='GET',payload,staff=false)=>membershipRoute(new Request(site+path,{
+    method,headers:{Origin:site,'Content-Type':'application/json',...(staff?{Authorization:'Bearer '+key}:{})},body:payload?JSON.stringify(payload):undefined,
+  }),env,{waitUntil:()=>{}});
+  const body=form();delete body.proof;body.verifiedPubkey=pubkey;
+  body.version=(await (await route('/api/membership-plans')).json()).tiers[0].version;
+  const path='/api/membership-applications',admin='/api/admin/membership-applications';
+  const receipt=await (await route(path,'POST',body)).json();
+  assert.ok(receipt.bookingRef,JSON.stringify(receipt));assert.equal(attempts,0);
+  assert.deepEqual(await (await route(path,'POST',body)).json(),receipt);
+  await local.cleanup();
+  assert.equal(db.prepare('SELECT attempts FROM intake_provision').get().attempts,1);
+  deliver=true;db.exec('UPDATE intake_provision SET due=0');
+  await local.cleanup();assert.equal(attempts,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intake_provision').get().n,0);
+  const change={id:body.id,decision:'declined'};
+  assert.equal((await route(admin,'PATCH',change)).status,401);
+  assert.equal((await route(admin,'PATCH',change,true)).status,200);
+  const list=async filter=>(await (await route(admin+'?filter='+filter,'GET',null,true)).json()).items;
+  const [declined]=await list('declined');
+  assert.equal(declined.status,'applied');assert.equal(declined.decision,'declined');
+  assert.equal(declined.verifiedPubkey,undefined);assert.equal((await list('open')).length,0);
+  assert.equal((await route(admin,'PATCH',{...change,decision:'open'},true)).status,200);
+  assert.equal((await list('open')).length,1);
 });
