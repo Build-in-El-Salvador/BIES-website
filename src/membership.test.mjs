@@ -116,7 +116,7 @@ test('Submitting after a Satlantis price change requires consent to the new offe
   const previous=globalThis.caches;
   globalThis.caches={default:{match:async()=>null,put:async()=>{}}};
   t.after(()=>{if(previous)globalThis.caches=previous;else delete globalThis.caches;});
-  const env={...localMemberships().bindings,CALENDLY_MEMBERSHIP_SIGNING_KEY:key,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key};
+  const env={...localMemberships().bindings,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key};
   const ctx={waitUntil:()=>{}};
   const offer=async()=>(await (await membershipRoute(new Request(site+'/api/membership-plans'),env,ctx)).json()).tiers[0];
   const body={...form(),version:(await offer()).version};

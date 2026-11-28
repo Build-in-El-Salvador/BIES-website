@@ -1,7 +1,7 @@
 'use strict';
 const el=id=>document.getElementById(id);
 const endpoint='/api/admin/membership-applications';
-const statuses={applied:'Applied · waiting for booking',interview_booked:'Interview booked',interview_canceled:'Interview canceled',rescheduling:'Awaiting replacement booking'};
+const statuses={applied:'Applied · check Calendly for booking',interview_booked:'Interview booked',interview_canceled:'Interview canceled',rescheduling:'Awaiting replacement booking'};
 let key='',next=null,epoch=0;
 function node(tag,text){const element=document.createElement(tag);element.textContent=text;return element;}
 function lock(){

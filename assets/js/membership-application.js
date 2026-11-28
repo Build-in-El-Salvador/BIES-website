@@ -413,7 +413,6 @@ function renderForm(t){
         status.textContent='Review your selection and try again.';
       }else if(response.status===401){proof=null;accountView();status.textContent='Please reconnect your BIES account and apply again.';}
       else if(response.status===429)status.textContent='Please wait a minute and try again.';
-      else if(receipt.error==='booking_unavailable')status.textContent='Interview booking is temporarily unavailable. Your answers are here. Please try again later.';
       else if(response.status===422)status.textContent='Check your answers and try again.';
       else status.textContent='We could not confirm your application. Your answers are here. Please try again.';
     }catch{status.textContent='We could not confirm your application. Your answers are here. Please try again.';}

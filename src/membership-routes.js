@@ -80,7 +80,6 @@ export async function membershipRoute(request,env,ctx){
       const result=await store(env,'list',{before});
       return json(await result.json(),result.status);
     }
-    if(!env.CALENDLY_MEMBERSHIP_SIGNING_KEY)return json({error:'booking_unavailable'},503);
     const bytes=await boundedBytes(request,49152);
     const body=bytes && parse(bytes);
     if(!body || !receiptPattern.test(body.id) || !Number.isSafeInteger(body.tierId) || !Array.isArray(body.answers))return json({error:'invalid_application'},400);
