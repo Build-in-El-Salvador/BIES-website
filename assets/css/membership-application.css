@@ -81,3 +81,12 @@ button:disabled{cursor:default;opacity:.6}
 html:has(#plans:target){scroll-behavior:auto}
 
 .billing input:focus-visible + span{outline:2px solid var(--accent-2);outline-offset:2px}
+
+#pair-dialog { width: min(28rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); box-sizing: border-box; overflow: auto; margin: auto; padding: 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: white; color: #10233a; }
+#pair-dialog::backdrop { background: rgba(12,27,47,.6); }
+.pair-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+#pair-title { margin:0; font-size:1.25rem; }
+#pair-close { background:transparent; border:0; font-size:1.65rem; min-width:44px; min-height:44px; cursor:pointer; }
+#pair-content iframe { display:block; border:0; width:100%; height:min(28rem, 60vh); }
+#pair-status { margin:.4rem 0; }
+#pair-options { display:block; margin:.75rem auto 0; padding:.55rem; background:none; border:0; text-decoration:underline; color:#144e99; cursor:pointer; font:inherit; }

@@ -181,6 +181,7 @@ function scrollStage(){window.scrollTo({top:0,behavior:"instant"});sheet.querySe
 function notice(text){$('offer-change').textContent=text;$('offer-change').hidden=!text}
 function showCatalog(target='plans'){
   if(submitting)return;
+  if(pairDialog.open)pairDialog.close();
   stage='plans';selectedId=null;draft.clear();phoneCountry='SV';hasExistingAccount=null;termsAccepted=false;
   sheet.replaceChildren();$('stage').hidden=true;$('catalog-view').hidden=false;notice('');
   const section=$(target);
@@ -277,26 +278,85 @@ function addPhoneControl(wrap,label,input) {
   row.append(countryLabel,country,input);
   wrap.append(label,row,hint);
 }
-// Keep the scoped proof in this tab's memory. The app retains its own session and keys.
+// The form stays mounted while the BIES sign-in document handles the signer.
+const pairDialog=$('pair-dialog');
+const signerOrigin=location.origin==='http://localhost:8788'?'http://localhost:5173':'https://app.buildinelsalvador.com';
 let intent, channel, proof, expires=0;
 let accountView=()=>{};
-function resetIdentity(){
-  channel?.close();proof=null;expires=0;accountView=()=>{};
-  intent=crypto.randomUUID();
-  channel=null;
-  if(!('BroadcastChannel' in window))return;
-  channel=new BroadcastChannel('bies-membership-'+intent);
-  channel.onmessage=event=>{
-    const candidate=event.data?.proof;
-    if(typeof candidate!=='string'||candidate.length>2048)return;
-    try{
-      const claims=JSON.parse(atob(candidate.split('.')[0].replace(/-/g,'+').replace(/_/g,'/')));
-      if(claims.site!==location.origin||claims.id!==intent||claims.exp<=Date.now()/1000)return;
-      proof=candidate;expires=claims.exp;accountView();
-      channel.postMessage('received');
-    }catch{}
-  };
+let pairWindow=null, pairFrame=null, pairTimer, popupWatch;
+function clearPairing(){
+  clearTimeout(pairTimer);clearInterval(popupWatch);
+  pairFrame?.remove();pairFrame=null;
+  if(pairWindow && !pairWindow.closed)pairWindow.close();
+  pairWindow=null;
 }
+function resetIdentity(){
+  clearPairing();
+  channel?.close();channel=null;proof=null;expires=0;
+  intent=crypto.randomUUID();
+}
+function acceptProof(candidate){
+  if(!pairDialog.open || stage!=='form' || hasExistingAccount!==true ||
+     typeof candidate!=='string' || !/^[\w-]{20,1600}\.[a-f0-9]{64}$/.test(candidate))return false;
+  try{
+    const claims=JSON.parse(atob(candidate.split('.')[0].replace(/-/g,'+').replace(/_/g,'/')));
+    if(claims.purpose!=='bies-membership-application-v1'||claims.site!==location.origin||claims.id!==intent||
+       !/^[a-f0-9]{64}$/.test(claims.pubkey)||!Number.isSafeInteger(claims.exp)||claims.exp<=Date.now()/1000)return false;
+    proof=candidate;expires=claims.exp;
+    channel?.postMessage('received');
+    pairDialog.close();
+    clearPairing();accountView();
+    sheet.querySelector('input[type=email]')?.focus();
+    return true;
+  }catch{return false;}
+}
+function pairURL(){
+  const url=new URL('/membership-pair.html',signerOrigin);
+  url.search=new URLSearchParams({id:intent,site:location.origin});return url.href;
+}
+function openPairing(){
+  resetIdentity();
+  try {
+    channel=new BroadcastChannel('bies-membership-'+intent);
+    channel.onmessage=event=>acceptProof(event.data?.proof);
+  }catch{ /* The frame and a script-opened window can also return directly. */ }
+  $('pair-status').textContent='Opening sign-in…';
+  $('pair-options').textContent='More sign-in options';
+  pairDialog.showModal();
+  pairFrame=el('iframe');pairFrame.title='BIES Nostr sign-in';pairFrame.allow='clipboard-write';pairFrame.referrerPolicy='no-referrer';
+  pairFrame.src=pairURL();
+  $('pair-content').replaceChildren(pairFrame);
+  pairTimer=setTimeout(()=>{if(pairDialog.open)$('pair-status').textContent='You can also open sign-in in a separate window.';},10000);
+}
+$('pair-close').addEventListener('click',()=>pairDialog.close());
+pairDialog.addEventListener('close',()=>{
+  if(pairDialog.open)return;
+  clearPairing();channel?.close();channel=null;
+  if(!proof)sheet.querySelector('.account-links button')?.focus();
+});
+$('pair-options').addEventListener('click',()=>{
+  if(pairWindow && !pairWindow.closed){pairWindow.focus();return;}
+  pairWindow=window.open(pairURL(),'bies-membership-'+intent,'popup,width=480,height=720,resizable=yes,scrollbars=yes');
+  if(!pairWindow){$('pair-status').textContent='Your browser blocked the window. Allow popups to use more options, or pair here.';return;}
+  clearTimeout(pairTimer);pairFrame?.remove();pairFrame=null;
+  $('pair-status').textContent='Finish sign-in in the window you opened. Your form is here.';
+  $('pair-options').textContent='Show sign-in window';
+  popupWatch=setInterval(()=>{
+    if(!pairWindow?.closed)return;
+    clearInterval(popupWatch);pairWindow=null;
+    $('pair-status').textContent='Sign-in window closed. You can try again.';
+    $('pair-options').textContent='Reopen sign-in';
+  },500);
+});
+window.addEventListener('message',event=>{
+  if(!pairDialog.open || event.data?.id!==intent)return;
+  if(pairFrame && event.origin===signerOrigin && event.source===pairFrame.contentWindow){
+    if(event.data.type==='bies-pair-ready'){clearTimeout(pairTimer);$('pair-status').textContent='';}
+    if(event.data.type==='bies-pair-complete')acceptProof(event.data.proof);
+  }else if(pairWindow && event.origin===location.origin && event.source===pairWindow && event.data.type==='bies-pair-complete'){
+    acceptProof(event.data.proof);
+  }
+});
 function addAccountChoice(form,emailField,emailLabel,emailQuestion){
   const holder=document.createComment('Contact email position');
   emailField.before(holder);
@@ -308,20 +368,14 @@ function addAccountChoice(form,emailField,emailLabel,emailQuestion){
   const ways=el('div',undefined,'account-links');
   const connected=el('p','','tiny');connected.setAttribute('role','status');
   panel.append(ways,connected);
-  function accountLink(){
-    const appOrigin=location.origin==='http://localhost:8788'?'http://localhost:5173':'https://app.buildinelsalvador.com';
-    const url=new URL('/membership-connect',appOrigin);
-    url.search=new URLSearchParams({id:intent,site:location.origin,method:'nostr'});
-    return link('Link Nostr account',url.href,'btn quiet');
-  }
   accountView=()=>{
     const existing=hasExistingAccount===true, verified=proof && expires>Date.now()/1000;
     panel.hidden=!existing;
     emailLabel.firstChild.textContent=existing?'Contact email':emailQuestion.label;
     if(existing)panel.append(emailField);else holder.after(emailField);
     ways.replaceChildren();
-    if(existing && !verified)ways.append(accountLink());
-    connected.textContent=verified?'Nostr account linked.':existing?'Use your Nostr signer in the new tab, then return here.':'';
+    if(existing && !verified)ways.append(button('Link Nostr account',openPairing,'btn quiet'));
+    connected.textContent=verified?'Nostr account linked.':'';
   };
   for(const [value,caption] of [[true,'Yes, I have an account'],[false,'No, I’m new']]){
     const option=el('label'),radio=el('input');
@@ -330,7 +384,7 @@ function addAccountChoice(form,emailField,emailLabel,emailQuestion){
     radio.addEventListener('change',()=>{
       if(!radio.checked)return;
       if(hasExistingAccount!==null && hasExistingAccount!==value){
-        const view=accountView;resetIdentity();accountView=view;
+        resetIdentity();
       }
       hasExistingAccount=value;accountView();
     });
@@ -378,7 +432,7 @@ function renderForm(t){
     if(submitting)return;
     if(hasExistingAccount===true && (!proof || expires<=Date.now()/1000)){
       accountView();status.textContent='Link your Nostr account at the top of the form, then apply.';
-      form.querySelector('.account-links a')?.focus();channel?.postMessage('ready');return;
+      form.querySelector('.account-links button')?.focus();channel?.postMessage('ready');return;
     }
     const phoneQuestion=qs.find(q=>q.bookingField==='location');
     const phone=$('field-'+qs.indexOf(phoneQuestion));
@@ -419,7 +473,7 @@ function renderForm(t){
   });
   sheet.append(form);
 }
-window.addEventListener('focus',()=>{channel?.postMessage('ready');accountView();});
+window.addEventListener('focus',()=>{channel?.postMessage('ready');});
 $('refresh').addEventListener('click',sync);
 $('back').addEventListener('click',()=>showCatalog());
 document.querySelectorAll('header a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{

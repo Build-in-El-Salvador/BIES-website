@@ -16,9 +16,9 @@
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/assets/css/tokens.css?v=memberships-1">
   <link rel="stylesheet" href="/assets/css/memberships.css?v=4">
-  <link rel="stylesheet" href="/assets/css/membership-application.css?v=762f7cf8">
+  <link rel="stylesheet" href="/assets/css/membership-application.css?v=d463a065">
   <script defer src="/assets/js/vendor/libphonenumber-min-1.13.17.js"></script>
-  <script defer src="/assets/js/membership-application.js?v=5587cc22"></script>
+  <script defer src="/assets/js/membership-application.js?v=ed4a5f2a"></script>
 </head>
 <body>
   <a class="skip button button-white" href="#main">Skip to content</a>
@@ -150,5 +150,11 @@
       </nav>
     </div>
   </footer>
+<dialog id="pair-dialog" aria-labelledby="pair-title">
+  <div class="pair-heading"><h2 id="pair-title">Link your Nostr account</h2><button type="button" id="pair-close" aria-label="Close sign-in">×</button></div>
+  <p id="pair-status" role="status"></p>
+  <div id="pair-content"></div>
+  <button type="button" id="pair-options">More sign-in options</button>
+</dialog>
 </body>
 </html>
