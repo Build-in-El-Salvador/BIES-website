@@ -65,6 +65,7 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/events') return eventsRoute(request, env, ctx);
+    if (pathname === '/api/satlantis-calendar') return appCalendar(request, ctx);
     if (pathname === '/.well-known/nostr.json') return nip05Route(request);
     if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
     if (isSitePath(pathname)) return siteRoute(request, env, ctx);
@@ -105,6 +106,22 @@ async function nip05Route(request) {
     return json({ error: 'unavailable' }, 502, 0, cors);
   }
   return json(body, 200, 300, cors);
+}
+
+// Public app contract. The website cards also contain attendee previews and legacy event data.
+async function appCalendar(request, ctx) {
+  const host = new URL(request.url).hostname;
+  if (!CFG.hosts.includes(host) && !LOCAL_HOST_RE.test(host)) return json({ error: 'not_found' }, 404);
+  if (!['GET', 'HEAD'].includes(request.method)) return json({ error: 'method_not_allowed' }, 405, 0, { Allow: 'GET, HEAD' });
+  const { events, stale } = await satlantisEvents(request, ctx);
+  const fields = ['provider','provider_id','tickets_url','title','start','timezone','location','cover','slug','end','host','is_online','description_html','attendee_count'];
+  const publicRow = event => Object.fromEntries(fields.map(key => [key, event[key]]));
+  const response = events === null ? json({ error: 'Calendar temporarily unavailable' }, 503) : json({
+    satlantis_synced: true, upcoming_stale: stale,
+    upcoming: events.filter(event => !event.is_past).sort(byStart).map(publicRow),
+    past: events.filter(event => event.is_past).sort(byStartDesc).map(publicRow),
+  }, 200, stale ? CFG.retrySeconds : CFG.browserSeconds);
+  return request.method === 'HEAD' ? new Response(null, response) : response;
 }
 
 async function eventsRoute(request, env, ctx) {

@@ -43,6 +43,28 @@ async function usingFeed(feed, run) {
   }
 }
 
+test('the mobile calendar only returns public Satlantis event fields and supports HEAD', async () => {
+  await usingFeed([publicEvent], async ({ env, ctx, requests }) => {
+    const url = origin + '/api/satlantis-calendar';
+    const response = await worker.fetch(new Request(url, { headers: { Authorization: 'Bearer fixture', Cookie: 'fixture=1' } }), env, ctx);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.satlantis_synced, true);
+    const rows = [...data.upcoming, ...data.past];
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].provider_id, String(publicEvent.id));
+    assert.ok(!('attendees' in rows[0]));
+    assert.equal(requests[0].options.headers.Authorization, undefined);
+    const head = await worker.fetch(new Request(url, {method:'HEAD'}), env, ctx);
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+    assert.equal((await worker.fetch(new Request(url, {method:'POST'}), env, ctx)).status, 405);
+  });
+  await usingFeed(new Error('upstream offline'), async ({env,ctx}) => {
+    assert.equal((await worker.fetch(new Request(origin + '/api/satlantis-calendar'), env, ctx)).status, 503);
+  });
+});
+
 test('combined public endpoint preserves history and never forwards visitor credentials or private account fields', async () => {
   await usingFeed([publicEvent], async ({ env, ctx, requests }) => {
     const response = await worker.fetch(new Request(`${origin}/api/events`, {
