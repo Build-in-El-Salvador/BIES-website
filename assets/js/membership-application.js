@@ -31,6 +31,9 @@ function link(text, url, cls) {
   const a=el('a',text,cls); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; return a;
 }
 function current(){return catalog.tiers.find(t=>t.id===selectedId)}
+// Explorer (free): when the Worker says so, Buildy interviews on WhatsApp
+// instead of a booked call, so the form is shorter and ends in WhatsApp.
+function viaWhatsApp(t){return Boolean(t)&&!t.isPaid&&catalog.freeInterview==='whatsapp'}
 function availablePeriods() {
   return Object.keys(intervals).filter(key=>catalog.tiers.some(t=>t.isPaid && hasAmount(t,key)));
 }
@@ -148,7 +151,8 @@ function applyCatalog(next){
   const changed=JSON.stringify(catalog.tiers)!==JSON.stringify(next.tiers);
   catalog=next;
   if(changed) renderCatalog();
-  if(stage==='plans') return;
+  // Plans need no refresh; a finished Explorer application is already on its way to WhatsApp.
+  if(stage==='plans'||stage==='whatsapp') return;
   const t=current();
   if(!t || (t.isPaid && (!hasAmount(t,oldPeriod) || oldPeriod!==period))){
     showCatalog('plans');
@@ -199,8 +203,8 @@ function title(kicker,heading,desc){
 function side(t){
   $('chosen-name').textContent=t.name;priceNodes($('chosen-price'),t);
   $('chosen-hint').textContent=t.isPaid?'Payment is requested after interview approval.':'This membership is free.';
-  const names=['Application','Interview',t.isPaid?'Payment after approval':'Membership approval'];
-  const step=0;
+  const names=viaWhatsApp(t)?['Application','WhatsApp chat with Buildy','Group invitation']:['Application','Interview',t.isPaid?'Payment after approval':'Membership approval'];
+  const step=stage==='whatsapp'?1:0;
   $('steps').replaceChildren(...names.map((name,i)=>{const li=el('li',name,i===step?'current':undefined);if(i===step)li.setAttribute('aria-current','step');return li}));
 }
 function showStage(){
@@ -245,7 +249,7 @@ function addPhoneControl(wrap,label,input) {
   input.autocomplete='tel-national';
   input.inputMode='tel';
   input.placeholder='Phone number';
-  const hint=el('p','The team will call this number for your interview.','tiny');
+  const hint=el('p',(viaWhatsApp(current())?'Use the number you have WhatsApp on. Buildy will message you there.':'The team will call this number for your interview.'),'tiny');
   hint.id='interview-phone-help';
   input.setAttribute('aria-describedby',hint.id);
 
@@ -393,11 +397,13 @@ function addAccountChoice(form,emailField,emailLabel,emailQuestion){
   fieldset.append(choices,panel);form.prepend(fieldset);accountView();
 }
 function renderForm(t){
-  title('Membership application','Introduce yourself','Tell the BIES team a little about you before your interview.');
+  const whatsapp=viaWhatsApp(t);
+  if(whatsapp)title('Explorer application','Introduce yourself','Next, Buildy, our AI assistant, asks you a few quick questions on WhatsApp. It takes about three minutes.');
+  else title('Membership application','Introduce yourself','Tell the BIES team a little about you before your interview.');
   const form=el('form'), fields=el('div',undefined,'fields');
   const qs=t.questions;
   qs.forEach((q,i)=>{
-    const wrap=el('div',undefined,'field'),label=el('label',q.label),type=q.answerType;
+    const wrap=el('div',undefined,'field'),label=el('label',whatsapp&&q.bookingField==='location'?'WhatsApp number':q.label),type=q.answerType;
     const input=type==='text' && q.label.length>40?el('textarea'):el('input');
     if(input.tagName==='INPUT') input.type=({phone:'tel',email:'email',url:'url','agree-check':'checkbox'}[type]||'text');
     input.id='field-'+i;input.dataset.field=q.label;input.required=q.required;
@@ -415,18 +421,20 @@ function renderForm(t){
     fields.append(wrap);
   });
   const check=el('label',undefined,'check'), consent=el('input');consent.type='checkbox';consent.id='terms';consent.required=true;consent.checked=termsAccepted;
-  const text=el('span','I have read and agree to the ');text.append(link('BIES Membership Terms',termsUrl),'.');
+  const text=el('span','I have read and agree to the ');text.append(link('BIES Membership Terms',termsUrl),whatsapp?' and to WhatsApp messages from Build in El Salvador about my application.':'.');
   check.append(consent,text);
-  const submit=el('button','Apply','btn');submit.type='submit';
+  const submit=el('button',whatsapp?'Continue to WhatsApp':'Apply','btn');submit.type='submit';
   const status=el('p','','tiny');
   status.setAttribute('role','status');
-  const privacy=el('p','BIES saves your application for staff review. Calendly receives your name, email and phone to schedule the interview. ','tiny');
+  const privacy=el('p',whatsapp?'Buildy chats with you on WhatsApp, and the BIES team reads the chat if Buildy needs a hand. ':'BIES saves your application for staff review. Calendly receives your name, email and phone to schedule the interview. ','tiny');
   privacy.append(link('Privacy notice','/privacy'));
   form.append(fields,check,privacy,submit,status);
   const emailQuestion=qs.find(q=>q.bookingField==='email');
   const emailInput=form.querySelector('input[type=email][data-field]');
   const emailField=emailInput.closest('.field');
-  addAccountChoice(form,emailField,emailField.querySelector('label'),emailQuestion);
+  // Explorers don't get an app account, so there's no account question.
+  if(whatsapp)hasExistingAccount=false;
+  else addAccountChoice(form,emailField,emailField.querySelector('label'),emailQuestion);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submitting)return;
@@ -450,6 +458,10 @@ function renderForm(t){
       const id=intent;
       const response=await fetch('/api/membership-applications',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',body:JSON.stringify({...body,id,...(hasExistingAccount?{proof}:{})}),signal:AbortSignal.timeout(18000)});
       const receipt=await response.json();
+      if(response.ok && receipt.ok===true && receipt.explorer && typeof receipt.explorer.code==='string'){
+        showWhatsApp(t,receipt.explorer);
+        return;
+      }
       if(response.ok && receipt.ok===true && typeof receipt.bookingRef==='string'){
         destination.searchParams.set('utm_source','bies-membership');
         destination.searchParams.set('utm_content',receipt.bookingRef);
@@ -472,6 +484,21 @@ function renderForm(t){
 
   });
   sheet.append(form);
+}
+// Last step for Explorer: open WhatsApp with the code already typed. Phones
+// go straight there, as paid applicants go straight to Calendly.
+function showWhatsApp(t,x){
+  stage='whatsapp';side(t);sheet.replaceChildren();draft=new Map();termsAccepted=false;
+  title('Almost done','Say hi to Buildy on WhatsApp','WhatsApp opens with a message that includes your application code, '+x.code+'. Just tap send.');
+  const box=el('div',undefined,'whatsapp-step');
+  if(x.whatsappUrl){
+    const open=el('a','Open WhatsApp','btn');open.href=x.whatsappUrl;open.rel='noopener noreferrer';
+    const number='+'+new URL(x.whatsappUrl).pathname.slice(1);
+    box.append(open,el('p','Not on your phone? Message '+number+' on WhatsApp and send: '+x.message,'tiny'));
+  }else box.append(el('p','Message the BIES WhatsApp number and send: '+x.message,'tiny'));
+  const help=el('p','Questions? Email ','tiny');const mail=el('a','info@buildinelsalvador.com');mail.href='mailto:info@buildinelsalvador.com';help.append(mail,'.');
+  box.append(help);sheet.append(box);scrollStage();
+  if(x.whatsappUrl && window.matchMedia('(pointer: coarse)').matches)window.location.assign(x.whatsappUrl);
 }
 window.addEventListener('focus',()=>{channel?.postMessage('ready');});
 $('refresh').addEventListener('click',sync);

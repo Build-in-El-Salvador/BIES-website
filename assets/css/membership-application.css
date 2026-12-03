@@ -90,3 +90,4 @@ html:has(#plans:target){scroll-behavior:auto}
 #pair-content iframe { display:block; border:0; width:100%; height:min(28rem, 60vh); }
 #pair-status { margin:.4rem 0; }
 #pair-options { display:block; margin:.75rem auto 0; padding:.55rem; background:none; border:0; text-decoration:underline; color:#144e99; cursor:pointer; font:inherit; }
+.whatsapp-step{display:grid;gap:.9rem;justify-items:start;margin-top:1.25rem}
