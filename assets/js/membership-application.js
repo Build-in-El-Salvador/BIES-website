@@ -203,7 +203,7 @@ function title(kicker,heading,desc){
 function side(t){
   $('chosen-name').textContent=t.name;priceNodes($('chosen-price'),t);
   $('chosen-hint').textContent=t.isPaid?'Payment is requested after interview approval.':'This membership is free.';
-  const names=viaWhatsApp(t)?['Application','WhatsApp chat with Buildy','Group invitation']:['Application','Interview',t.isPaid?'Payment after approval':'Membership approval'];
+  const names=viaWhatsApp(t)?['Application','WhatsApp chat with Buildy','Call with Michael']:['Application','Interview',t.isPaid?'Payment after approval':'Membership approval'];
   const step=stage==='whatsapp'?1:0;
   $('steps').replaceChildren(...names.map((name,i)=>{const li=el('li',name,i===step?'current':undefined);if(i===step)li.setAttribute('aria-current','step');return li}));
 }
