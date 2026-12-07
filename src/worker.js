@@ -61,24 +61,47 @@ const EVENT_PAGE_RE = /^\/events\/([A-Za-z0-9][A-Za-z0-9._-]{0,49})\/?$/; // /ev
 // all: switched off, voucher-only, or hidden while another ticket is available. Left out.
 const HIDDEN_REASONS = new Set(['active', 'require_voucher', 'hidden_if_item_available']);
 
+// Browser hardening for every response this script returns. Files the assets layer
+// answers on its own get the same three headers from the `/*` rule in _headers.
+// HSTS covers this host only: other subdomains set their own.
+export const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+};
+
+// Adds whichever of SECURITY_HEADERS the response lacks. A copy is made because
+// responses from fetch() and the assets binding have read-only headers.
+export function withSecurityHeaders(response) {
+  const missing = Object.keys(SECURITY_HEADERS).filter((name) => !response.headers.has(name));
+  if (!missing.length) return response;
+  const out = new Response(response.body, response);
+  for (const name of missing) out.headers.set(name, SECURITY_HEADERS[name]);
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
-    if (pathname === '/api/events') return eventsRoute(request, env, ctx);
-    if (pathname === '/api/satlantis-calendar') return appCalendar(request, ctx);
-    if (pathname === '/.well-known/nostr.json') return nip05Route(request);
-    if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
-    if (isSitePath(pathname)) return siteRoute(request, env, ctx);
-    if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
-    const page = EVENT_PAGE_RE.exec(pathname);
-    if (page && (request.method === 'GET' || request.method === 'HEAD')) return eventPage(request, env, ctx, page[1]);
-    // Pages with admin-editable photos (wrangler.jsonc: assets.run_worker_first).
-    if (PHOTO_PAGES.has(pathname) && (request.method === 'GET' || request.method === 'HEAD')) return pageWithPhotos(request, env);
-    // Anything else that reached the script matched no file: let the assets
-    // layer answer exactly as it did before this Worker had a script.
-    return env.ASSETS.fetch(request);
+    return withSecurityHeaders(await route(request, env, ctx));
   },
 };
+
+async function route(request, env, ctx) {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/api/events') return eventsRoute(request, env, ctx);
+  if (pathname === '/api/satlantis-calendar') return appCalendar(request, ctx);
+  if (pathname === '/.well-known/nostr.json') return nip05Route(request);
+  if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
+  if (isSitePath(pathname)) return siteRoute(request, env, ctx);
+  if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
+  const page = EVENT_PAGE_RE.exec(pathname);
+  if (page && (request.method === 'GET' || request.method === 'HEAD')) return eventPage(request, env, ctx, page[1]);
+  // Pages with admin-editable photos (wrangler.jsonc: assets.run_worker_first).
+  if (PHOTO_PAGES.has(pathname) && (request.method === 'GET' || request.method === 'HEAD')) return pageWithPhotos(request, env);
+  // Anything else that reached the script matched no file: let the assets
+  // layer answer exactly as it did before this Worker had a script.
+  return env.ASSETS.fetch(request);
+}
 
 // Nostr clients verify name@buildinelsalvador.com by fetching this domain's
 // /.well-known/nostr.json?name=<name>. The names live in the BIES app, so the lookup is

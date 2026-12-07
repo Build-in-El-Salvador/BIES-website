@@ -1,25 +1,28 @@
+# Every file: HTTPS only for a year (this host only, not subdomains), no MIME
+# sniffing, never shown inside another site's frame. Cloudflare adds these to the
+# rules below too, so they are not repeated there. Responses the Worker builds get
+# the same three from src/worker.js (withSecurityHeaders).
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+
 /memberships
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; frame-src https://app.buildinelsalvador.com; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
 
 /membership-terms
   Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: strict-origin
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
 
 /admin/memberships/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: no-store
   Referrer-Policy: no-referrer
-  X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex, nofollow
 
 /membership-connected
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: no-store
   Referrer-Policy: no-referrer
-  X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex, nofollow
