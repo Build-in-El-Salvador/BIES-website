@@ -52,7 +52,10 @@ test('Worker validates contact fields, permissions, terms and the current server
   assert.equal(makeEntry(tier,{...b,amount:1}).entry.amount,15000);
   assert.equal(makeEntry(tier,{...b,version:'old'}).error,'offer_changed');
   assert.equal(makeEntry(tier,{...b,period:'monthly'}).error,'offer_changed');
-  for(const invalid of [{accepted:false},{account:null},{answers:b.answers.slice(1)},{answers:['',...b.answers.slice(1)]}])assert.ok(makeEntry(tier,{...b,...invalid}).error);
+  for(const invalid of [{accepted:false},{account:null},{emailUpdates:'yes'},{answers:b.answers.slice(1)},{answers:['',...b.answers.slice(1)]}])assert.ok(makeEntry(tier,{...b,...invalid}).error);
+  // Email updates: only a tick says yes.
+  assert.equal(makeEntry(tier,b).entry.emailUpdates,false);
+  assert.equal(makeEntry(tier,{...b,emailUpdates:true}).entry.emailUpdates,true);
   assert.equal(makeEntry(tier,{...b,answers:['Test','test@example.invalid','70000000','answer']}).error,'invalid_phone');
 });
 test('Account proof is limited to this site, request and validity period',async()=>{
