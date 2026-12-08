@@ -87,3 +87,27 @@ test('If the app can’t take the application, the page is told to try again', a
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), {error:'unavailable'});
 });
+
+test('An Explorer who ticks "Keep me up to date" is on the email-updates list once; one who doesn’t is not', async t => {
+  const feedKey = 'email-updates-test-only-'.repeat(2);
+  const local = localMemberships(':memory:', {BIES_MEMBERSHIP_BRIDGE_KEY:key});
+  const env = {...local.bindings, BIES_MEMBERSHIP_BRIDGE_KEY:key, EXPLORER_WHATSAPP:'1', EMAIL_UPDATES_KEY:feedKey};
+  t.mock.method(globalThis, 'fetch', async url => String(url) === 'https://app.buildinelsalvador.com/api/explorer/applications'
+    ? Response.json({code:'EXP-1A2B3C', message:'x', whatsappUrl:'https://wa.me/50370000000?text=x'}, {status:201})
+    : Response.json(catalog()));
+  const previous = globalThis.caches;
+  globalThis.caches = {default:{match:async () => null, put:async () => {}}};
+  t.after(() => { if (previous) globalThis.caches = previous; else delete globalThis.caches; });
+  const ctx = {waitUntil:() => {}};
+  const route = (path, init) => membershipRoute(new Request(site + path, init), env, ctx);
+  const plans = await (await route('/api/membership-plans')).json();
+  const body = extra => ({id:randomUUID(), tierId:12, period:'free', version:plans.tiers[0].version, termsVersion:TERMS_VERSION,
+    accepted:true, account:false, answers:['Ana Rivera', 'Ana@Example.org', '+50370001111'], ...extra});
+  const post = b => route('/api/membership-applications', {method:'POST', headers:{Origin:site, 'Content-Type':'application/json'}, body:JSON.stringify(b)});
+  const ticked = body({emailUpdates:true});
+  assert.equal((await post(ticked)).status, 201);
+  assert.equal((await post(ticked)).status, 201);
+  assert.equal((await post(body({answers:['Luis Paz', 'luis@example.org', '+50370002222']}))).status, 201);
+  const list = await (await route('/api/admin/email-updates', {headers:{Authorization:'Bearer ' + feedKey}})).json();
+  assert.deepEqual(list.items.map(({name, email, plan}) => ({name, email, plan})), [{name:'Ana Rivera', email:'ana@example.org', plan:'Explorer'}]);
+});

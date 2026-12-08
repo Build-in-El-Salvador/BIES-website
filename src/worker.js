@@ -91,7 +91,7 @@ async function route(request, env, ctx) {
   if (pathname === '/api/events') return eventsRoute(request, env, ctx);
   if (pathname === '/api/satlantis-calendar') return appCalendar(request, ctx);
   if (pathname === '/.well-known/nostr.json') return nip05Route(request);
-  if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
+  if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications','/api/admin/email-updates'].includes(pathname)) return membershipRoute(request, env, ctx);
   if (isSitePath(pathname)) return siteRoute(request, env, ctx);
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
   const page = EVENT_PAGE_RE.exec(pathname);

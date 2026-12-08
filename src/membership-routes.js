@@ -36,8 +36,7 @@ function store(env,op,data){
   const stub=env.MEMBERSHIP_APPLICATIONS.get(env.MEMBERSHIP_APPLICATIONS.idFromName('bies-applications'));
   return stub.fetch('https://store.internal/',{method:'POST',body:JSON.stringify({op,...data})});
 }
-async function reviewerAllowed(req,env){
-  const key=env.MEMBERSHIP_REVIEW_KEY;
+async function keyAllowed(req,key){
   if(typeof key!=='string'||key.length<32)return false;
   const given=req.headers.get('Authorization')||'';
   if(!given.startsWith('Bearer ')||given.length>512)return false;
@@ -71,6 +70,19 @@ export async function membershipRoute(request,env,ctx){
       }
       return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
     }
+    if(url.pathname==='/api/admin/email-updates'){
+      // Everyone who ticked "Keep me up to date…", oldest first, for the CRM sheet's sync. Its own key:
+      // the sheet's editors can read it, so it opens nothing but this list.
+      if(request.method!=='GET')return json({error:'method_not_allowed'},405);
+      if(!env.MEMBERSHIP_LIMIT)return json({error:'unavailable'},503);
+      const limit=await env.MEMBERSHIP_LIMIT.limit({key:'feed:'+(request.headers.get('CF-Connecting-IP')||'local')});
+      if(!limit.success)return json({error:'too_many_attempts'},429,0,{'Retry-After':'60'});
+      if(!await keyAllowed(request,env.EMAIL_UPDATES_KEY))return json({error:'unauthorized'},401);
+      const after=Number(url.searchParams.get('after')||0);
+      if(!Number.isSafeInteger(after)||after<0)return json({error:'invalid_cursor'},400);
+      const result=await store(env,'optins',{after});
+      return json(await result.json(),result.status);
+    }
     const review=url.pathname==='/api/admin/membership-applications';
     if(!review && url.pathname!=='/api/membership-applications')return json({error:'not_found'},404);
     if(!(review?['GET','PATCH']:['POST']).includes(request.method))return json({error:'method_not_allowed'},405);
@@ -79,7 +91,7 @@ export async function membershipRoute(request,env,ctx){
     const limit=await env.MEMBERSHIP_LIMIT.limit({key:(review?'review:':'apply:')+(request.headers.get('CF-Connecting-IP')||'local')});
     if(!limit.success)return json({error:'too_many_attempts'},429,0,{'Retry-After':'60'});
     if(review){
-      if(!await reviewerAllowed(request,env))return json({error:'unauthorized'},401);
+      if(!await keyAllowed(request,env.MEMBERSHIP_REVIEW_KEY))return json({error:'unauthorized'},401);
       if(request.method==='PATCH'){
         const bytes=await boundedBytes(request,1024);
         const change=bytes && parse(bytes);
@@ -107,15 +119,19 @@ export async function membershipRoute(request,env,ctx){
     const tier=catalog.tiers.find(t=>t.id===body.tierId);
     const result=makeEntry(tier,body);
     if(result.error)return json({error:result.error},result.error==='offer_changed'?409:422);
+    const answer=field=>{const i=tier.questions.findIndex(q=>q.bookingField===field);return i<0?'':String(result.entry.fields[i].answer||'');};
+    const optin=result.entry.emailUpdates?{name:answer('name'),email:answer('email').toLowerCase(),plan:tier.name}:null;
     if(!tier.isPaid && explorerOnWhatsApp(env)){
       // Explorer: Buildy interviews on WhatsApp and the app keeps the application.
-      const answer=field=>{const i=tier.questions.findIndex(q=>q.bookingField===field);return i<0?'':String(result.entry.fields[i].answer||'');};
       const explorer=await requestExplorerCode(env,{name:answer('name'),email:answer('email').toLowerCase(),phone:answer('location'),eventEmails:result.entry.emailUpdates});
-      return explorer?json({ok:true,explorer},201):json({error:'unavailable'},503);
+      if(!explorer)return json({error:'unavailable'},503);
+      // They have their code either way: a failed write here only means the CRM misses this one.
+      if(optin)await store(env,'optin',{id:body.id,optin}).catch(()=>{});
+      return json({ok:true,explorer},201);
     }
     if(pubkey)result.entry.verifiedPubkey=pubkey;
     const email=pubkey?null:result.entry.fields[tier.questions.findIndex(q=>q.bookingField==='email')].answer.toLowerCase();
-    const saved=await store(env,'save',{id:body.id,hash,entry:result.entry,email});
+    const saved=await store(env,'save',{id:body.id,hash,entry:result.entry,email,optin});
     return json(await saved.json(),saved.status);
   }catch{return json({error:'unavailable'},503);}
 }

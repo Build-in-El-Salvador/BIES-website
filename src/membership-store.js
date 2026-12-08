@@ -19,6 +19,11 @@ export class MembershipApplications {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS intake_provision (
       request_id TEXT PRIMARY KEY REFERENCES applications(request_id) ON DELETE CASCADE,
       email TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL)`);
+    // "Keep me up to date with the latest BIES events and opportunities", ticked on any plan's form
+    // (Explorer too, whose application itself lives in the app): read by the CRM sheet's sync.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS email_updates (
+      seq INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL,
+      plan TEXT NOT NULL, created_at INTEGER NOT NULL)`);
     for (const field of ['previous','next','ref']) this.sql.exec('CREATE INDEX IF NOT EXISTS booking_'+field+' ON bookings('+field+')');
   }
   async scheduleCleanup(time=Date.now()+DAY) {
@@ -28,6 +33,7 @@ export class MembershipApplications {
   async alarm() {
     this.state.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM applications WHERE updated_at <= 1000*unixepoch('now','-12 months')");
+      this.sql.exec("DELETE FROM email_updates WHERE created_at <= 1000*unixepoch('now','-12 months')");
       this.sql.exec('DELETE FROM intake_provision WHERE NOT EXISTS(SELECT 1 FROM applications WHERE request_id=intake_provision.request_id)');
       this.sql.exec('DELETE FROM intake_decisions WHERE NOT EXISTS(SELECT 1 FROM applications WHERE request_id=intake_decisions.request_id)');
       this.sql.exec('DELETE FROM bookings WHERE (ref IS NULL AND observed < ?) OR (ref IS NOT NULL AND NOT EXISTS(SELECT 1 FROM applications WHERE booking_ref=bookings.ref))', Date.now()-7*DAY);
@@ -43,7 +49,7 @@ export class MembershipApplications {
       }
     }));
     const due=this.sql.exec('SELECT MIN(due) AS due FROM intake_provision').toArray()[0].due;
-    if (this.sql.exec('SELECT 1 FROM applications UNION ALL SELECT 1 FROM bookings LIMIT 1').toArray().length) await this.scheduleCleanup(Math.min(due??Infinity,Date.now()+DAY));
+    if (this.sql.exec('SELECT 1 FROM applications UNION ALL SELECT 1 FROM bookings UNION ALL SELECT 1 FROM email_updates LIMIT 1').toArray().length) await this.scheduleCleanup(Math.min(due??Infinity,Date.now()+DAY));
   }
   receipt(id, hash) {
     const row = this.sql.exec('SELECT fingerprint,booking_ref FROM applications WHERE request_id=?',id).toArray()[0];
@@ -74,8 +80,23 @@ export class MembershipApplications {
     const start = leaf.canceled ? null : leaf.start;
     this.sql.exec('UPDATE applications SET status=?,interview_at=?,updated_at=? WHERE booking_ref=? AND (status<>? OR interview_at IS NOT ?)',status,start,Date.now(),ref,status,start);
   }
+  optIn(id, optin, now) {
+    this.sql.exec('INSERT INTO email_updates(request_id,name,email,plan,created_at) VALUES(?,?,?,?,?) ON CONFLICT(request_id) DO NOTHING',
+      id, optin.name, optin.email, optin.plan, now);
+  }
   async fetch(req) {
     const {op,...data} = await req.json();
+    if (op === 'optins') {
+      const rows=this.sql.exec('SELECT seq,name,email,plan,created_at FROM email_updates WHERE seq > ? ORDER BY seq LIMIT 101',data.after).toArray();
+      const page=rows.slice(0,100);
+      return Response.json({items:page.map(row=>({seq:row.seq,name:row.name,email:row.email,plan:row.plan,at:new Date(row.created_at).toISOString()})),
+        next:rows.length>100?page.at(-1).seq:null});
+    }
+    if (op === 'optin') {
+      await this.scheduleCleanup();
+      this.optIn(data.id, data.optin, Date.now());
+      return new Response(null,{status:204});
+    }
     if(op==='decide'){
       const found=this.state.storage.transactionSync(()=>{
         if(!this.sql.exec('SELECT 1 FROM applications WHERE request_id=?',data.id).toArray().length)return false;
@@ -107,6 +128,7 @@ export class MembershipApplications {
       const inserted=this.sql.exec(`INSERT INTO applications(request_id,fingerprint,booking_ref,created_at,updated_at,entry)
       VALUES(?,?,?,?,?,?) ON CONFLICT(request_id) DO NOTHING RETURNING request_id`,data.id,data.hash,crypto.randomUUID(),now,now,JSON.stringify(data.entry)).toArray();
       if(inserted.length && data.email)this.sql.exec('INSERT INTO intake_provision(request_id,email,due) VALUES(?,?,?)',data.id,data.email,now);
+      if(inserted.length && data.optin)this.optIn(data.id,data.optin,now);
     });
     return this.receipt(data.id,data.hash);
   }

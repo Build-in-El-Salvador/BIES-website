@@ -201,3 +201,55 @@ test('An unlinked new application books immediately, retries the private reserva
   assert.equal((await route(admin,'PATCH',{...change,decision:'open'},true)).status,200);
   assert.equal((await list('open')).length,1);
 });
+
+test('Ticking "Keep me up to date" puts the applicant on the email-updates list, readable only with its own key',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>Response.json(fixture()));
+  const previous=globalThis.caches;
+  globalThis.caches={default:{match:async()=>null,put:async()=>{}}};
+  t.after(()=>{if(previous)globalThis.caches=previous;else delete globalThis.caches;});
+  const feedKey='email-updates-test-only-'.repeat(2);
+  const env={...localMemberships().bindings,BIES_MEMBERSHIP_BRIDGE_KEY:key,MEMBERSHIP_REVIEW_KEY:key,EMAIL_UPDATES_KEY:feedKey};
+  const ctx={waitUntil:()=>{}};
+  const version=(await (await membershipRoute(new Request(site+'/api/membership-plans'),env,ctx)).json()).tiers[0].version;
+  const apply=extra=>{
+    const body={...form(),version,...extra};delete body.proof;
+    return membershipRoute(new Request(site+'/api/membership-applications',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,ctx);
+  };
+  const feed=(auth,after='')=>membershipRoute(new Request(site+'/api/admin/email-updates'+(after!==''?'?after='+after:''),{headers:auth?{Authorization:'Bearer '+auth}:{}}),env,ctx);
+  const ticked={...form(),version,emailUpdates:true};delete ticked.proof;
+  ticked.answers=['Lucía Reyes','Lucia@Example.invalid','+50370000001','Example'];
+  const post=()=>membershipRoute(new Request(site+'/api/membership-applications',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify(ticked)}),env,ctx);
+  assert.ok((await (await post()).json()).bookingRef);
+  assert.ok((await (await post()).json()).bookingRef); // a retry adds no second row
+  assert.ok((await (await apply({})).json()).bookingRef); // not ticked: not on the list
+  for(const auth of [null,key,'x'.repeat(48)])assert.equal((await feed(auth)).status,401); // the reviewer key doesn't open it
+  const res=await feed(feedKey);
+  assert.equal(res.headers.get('cache-control'),'no-store');
+  const list=await res.json();
+  assert.equal(list.items.length,1);assert.equal(list.next,null);
+  assert.deepEqual({...list.items[0],at:undefined},{seq:list.items[0].seq,name:'Lucía Reyes',email:'lucia@example.invalid',plan:'Build',at:undefined});
+  assert.ok(!Number.isNaN(Date.parse(list.items[0].at)));
+  assert.equal((await (await feed(feedKey,list.items[0].seq)).json()).items.length,0);
+  assert.equal((await feed(feedKey,'-1')).status,400);
+  assert.equal((await membershipRoute(new Request(site+'/api/admin/email-updates',{method:'POST',headers:{Origin:site,Authorization:'Bearer '+feedKey}}),env,ctx)).status,405);
+  const unset={...env};delete unset.EMAIL_UPDATES_KEY;
+  assert.equal((await membershipRoute(new Request(site+'/api/admin/email-updates',{headers:{Authorization:'Bearer '+feedKey}}),unset,ctx)).status,401);
+});
+
+test('The email-updates list pages 100 at a time and is cleared with the rest after 12 months',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'bies-email-updates-')),file=join(dir,'list.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const local=localMemberships(file),stub=local.bindings.MEMBERSHIP_APPLICATIONS.get('test');
+  const call=async(op,data)=>(await stub.fetch('https://store.internal/',{method:'POST',body:JSON.stringify({op,...data})}));
+  for(let i=0;i<101;i++)assert.equal((await call('optin',{id:randomUUID(),optin:{name:'N'+i,email:'n'+i+'@example.invalid',plan:'Explorer'}})).status,204);
+  const first=await (await call('optins',{after:0})).json();
+  assert.equal(first.items.length,100);assert.equal(first.items[0].name,'N0');assert.equal(first.next,first.items[99].seq);
+  const second=await (await call('optins',{after:first.next})).json();
+  assert.deepEqual(second.items.map(i=>i.name),['N100']);assert.equal(second.next,null);
+  const db=new DatabaseSync(file);
+  try{
+    db.prepare("UPDATE email_updates SET created_at=0 WHERE name<>'N100'").run();
+    await local.cleanup();
+    assert.deepEqual(db.prepare('SELECT name FROM email_updates').all().map(r=>r.name),['N100']);
+  }finally{db.close();}
+});
