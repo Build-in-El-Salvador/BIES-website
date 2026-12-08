@@ -427,7 +427,7 @@ function renderForm(t){
   // Email updates: their own choice, never ticked for them, and not needed to apply.
   const updates=el('label',undefined,'check'), optIn=el('input');optIn.type='checkbox';optIn.id='email-updates';optIn.checked=emailUpdates;
   updates.append(optIn,el('span','Keep me up to date with the latest BIES events and opportunities'));
-  const submit=el('button',whatsapp?'Continue to WhatsApp':'Apply','btn');submit.type='submit';
+  const submit=el('button',whatsapp?'Sign up & Continue to WhatsApp':'Apply','btn');submit.type='submit';
   const status=el('p','','tiny');
   status.setAttribute('role','status');
   const privacy=el('p',whatsapp?'Buildy chats with you on WhatsApp, and the BIES team reads the chat if Buildy needs a hand. ':'BIES saves your application for staff review. Calendly receives your name, email and phone to schedule the interview. ','tiny');
