@@ -13,6 +13,8 @@ export function makeEntry(tier,body){
   const {period,version,answers,termsVersion,account}=body;
   if(!tier || version!==tier.version || termsVersion!==TERMS_VERSION || (tier.isPaid?(!PERIODS.includes(period)||!Number.isSafeInteger(tier[period+'Amount'])):period!=='free'))return {error:'offer_changed'};
   if(body.accepted!==true || typeof account!=='boolean' || !Array.isArray(answers) || answers.length!==tier.questions.length)return {error:'invalid_application'};
+  // "Keep me up to date with the latest BIES events and opportunities": optional, false unless ticked.
+  if(body.emailUpdates!==undefined && typeof body.emailUpdates!=='boolean')return {error:'invalid_application'};
   const fields=[];
   for(const [i,q] of tier.questions.entries()){
     const value=answers[i];
@@ -28,7 +30,7 @@ export function makeEntry(tier,body){
     fields.push({label:q.label,answer:typeof value==='string'?value.trim():value});
   }
   return {entry:{tierId:tier.id,tier:tier.name,period,amount:tier.isPaid?tier[period+'Amount']:0,currency:tier.currency,
-    offerVersion:version,termsVersion,termsAcceptedAt:new Date().toISOString(),reportedExistingAccount:account,fields}};
+    offerVersion:version,termsVersion,termsAcceptedAt:new Date().toISOString(),reportedExistingAccount:account,emailUpdates:body.emailUpdates===true,fields}};
 }
 function store(env,op,data){
   const stub=env.MEMBERSHIP_APPLICATIONS.get(env.MEMBERSHIP_APPLICATIONS.idFromName('bies-applications'));
@@ -98,7 +100,7 @@ export async function membershipRoute(request,env,ctx){
     if(!env.BIES_MEMBERSHIP_BRIDGE_KEY || env.BIES_MEMBERSHIP_BRIDGE_KEY.length<32)return json({error:'unavailable'},503);
     const pubkey=await verifiedApplicant(body.proof,body.id,url.origin,env.BIES_MEMBERSHIP_BRIDGE_KEY);
     if((body.account!==false || body.proof!=null) && !pubkey)return json({error:'verify_account'},401);
-    const hash=await digest([pubkey,body.tierId,body.period,body.version,body.termsVersion,body.accepted,body.account,body.answers]);
+    const hash=await digest([pubkey,body.tierId,body.period,body.version,body.termsVersion,body.accepted,body.account,body.answers,...(body.emailUpdates===true?['emailUpdates']:[])]);
     const known=await store(env,'known',{id:body.id,hash});
     if(known.status!==404)return json(await known.json(),known.status);
     const catalog=await loadCatalog(request,ctx,{fresh:true});
@@ -108,7 +110,7 @@ export async function membershipRoute(request,env,ctx){
     if(!tier.isPaid && explorerOnWhatsApp(env)){
       // Explorer: Buildy interviews on WhatsApp and the app keeps the application.
       const answer=field=>{const i=tier.questions.findIndex(q=>q.bookingField===field);return i<0?'':String(result.entry.fields[i].answer||'');};
-      const explorer=await requestExplorerCode(env,{name:answer('name'),email:answer('email').toLowerCase(),phone:answer('location')});
+      const explorer=await requestExplorerCode(env,{name:answer('name'),email:answer('email').toLowerCase(),phone:answer('location'),eventEmails:result.entry.emailUpdates});
       return explorer?json({ok:true,explorer},201):json({error:'unavailable'},503);
     }
     if(pubkey)result.entry.verifiedPubkey=pubkey;

@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const cardBox = $('cards'), sheet = $('sheet');
 let catalog = {tiers:[],checkedAt:null}, period = 'quarterly', selectedId = null, stage = 'plans';
 let busy = false, submitting = false, lastCheck = 0;
-let draft = new Map(), termsAccepted = false;
+let draft = new Map(), termsAccepted = false, emailUpdates = false;
 let phoneCountry = 'SV';
 let hasExistingAccount = null;
 
@@ -145,6 +145,7 @@ function renderCatalog() {
 function rememberForm(){
   sheet.querySelectorAll('[data-field]').forEach(input=>draft.set(input.dataset.field,input.type==='checkbox'?input.checked:input.value));
   termsAccepted=sheet.querySelector('#terms')?.checked??false;
+  emailUpdates=sheet.querySelector('#email-updates')?.checked??false;
 }
 function applyCatalog(next){
   const old=current(),oldPeriod=period,selection=selectedId;
@@ -186,14 +187,14 @@ function notice(text){$('offer-change').textContent=text;$('offer-change').hidde
 function showCatalog(target='plans'){
   if(submitting)return;
   if(pairDialog.open)pairDialog.close();
-  stage='plans';selectedId=null;draft.clear();phoneCountry='SV';hasExistingAccount=null;termsAccepted=false;
+  stage='plans';selectedId=null;draft.clear();phoneCountry='SV';hasExistingAccount=null;termsAccepted=false;emailUpdates=false;
   sheet.replaceChildren();$('stage').hidden=true;$('catalog-view').hidden=false;notice('');
   const section=$(target);
   if(section){section.scrollIntoView();if(target==='plans')$('plans-title').focus({preventScroll:true})}
 }
 function openForm(id){
   resetIdentity();
-  stage='form';selectedId=id;phoneCountry='SV';hasExistingAccount=null;termsAccepted=false;draft=new Map();notice('');
+  stage='form';selectedId=id;phoneCountry='SV';hasExistingAccount=null;termsAccepted=false;emailUpdates=false;draft=new Map();notice('');
   showStage();scrollStage();
 }
 function title(kicker,heading,desc){
@@ -423,18 +424,17 @@ function renderForm(t){
   const check=el('label',undefined,'check'), consent=el('input');consent.type='checkbox';consent.id='terms';consent.required=true;consent.checked=termsAccepted;
   const text=el('span','I have read and agree to the ');text.append(link('BIES Membership Terms',termsUrl),whatsapp?' and to WhatsApp messages from Build in El Salvador about my application.':'.');
   check.append(consent,text);
+  // Email updates: their own choice, never ticked for them, and not needed to apply.
+  const updates=el('label',undefined,'check'), optIn=el('input');optIn.type='checkbox';optIn.id='email-updates';optIn.checked=emailUpdates;
+  updates.append(optIn,el('span','Keep me up to date with the latest BIES events and opportunities'));
   const submit=el('button',whatsapp?'Continue to WhatsApp':'Apply','btn');submit.type='submit';
   const status=el('p','','tiny');
   status.setAttribute('role','status');
   const privacy=el('p',whatsapp?'Buildy chats with you on WhatsApp, and the BIES team reads the chat if Buildy needs a hand. ':'BIES saves your application for staff review. Calendly receives your name, email and phone to schedule the interview. ','tiny');
   privacy.append(link('Privacy notice','/privacy'));
-  form.append(fields,check,privacy,submit,status);
-  const emailQuestion=qs.find(q=>q.bookingField==='email');
-  const emailInput=form.querySelector('input[type=email][data-field]');
-  const emailField=emailInput.closest('.field');
-  // Explorers don't get an app account, so there's no account question.
-  if(whatsapp)hasExistingAccount=false;
-  else addAccountChoice(form,emailField,emailField.querySelector('label'),emailQuestion);
+  form.append(fields,updates,check,privacy,submit,status);
+  // No account question: an approved member's interview is linked to the account they sign in with later.
+  hasExistingAccount=false;
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submitting)return;
@@ -449,7 +449,7 @@ function renderForm(t){
     rememberForm();
     const destination=bookingUrl(t);
     const answers=qs.map(q=>q.bookingField==='location'?parsedInterviewPhone(draft.get(q.label)).number:draft.get(q.label));
-    const body={tierId:t.id,version:t.version,period:t.isPaid?period:'free',termsVersion:catalog.termsVersion,accepted:termsAccepted,account:hasExistingAccount,answers};
+    const body={tierId:t.id,version:t.version,period:t.isPaid?period:'free',termsVersion:catalog.termsVersion,accepted:termsAccepted,account:hasExistingAccount,emailUpdates,answers};
     submitting=true;
     const controls=Array.from(form.elements).filter(n=>!n.disabled);
     controls.forEach(n=>n.disabled=true);
@@ -488,8 +488,8 @@ function renderForm(t){
 // Last step for Explorer: open WhatsApp with the code already typed. Phones
 // go straight there, as paid applicants go straight to Calendly.
 function showWhatsApp(t,x){
-  stage='whatsapp';side(t);sheet.replaceChildren();draft=new Map();termsAccepted=false;
-  title('Almost done','Say hi to Buildy on WhatsApp','WhatsApp opens with a message that includes your application code, '+x.code+'. Just tap send.');
+  stage='whatsapp';side(t);sheet.replaceChildren();draft=new Map();termsAccepted=false;emailUpdates=false;
+  title('Almost done','Say hi to Buildy on WhatsApp','WhatsApp opens with your message ready to go. Just tap send.');
   const box=el('div',undefined,'whatsapp-step');
   if(x.whatsappUrl){
     const open=el('a','Open WhatsApp','btn');open.href=x.whatsappUrl;open.rel='noopener noreferrer';

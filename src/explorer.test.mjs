@@ -43,11 +43,11 @@ function setup(t, vars = {}, appStatus = 201) {
   const route = (path, method = 'GET', payload) => membershipRoute(new Request(site + path, {
     method, headers:{Origin:site, 'Content-Type':'application/json'}, body:payload ? JSON.stringify(payload) : undefined,
   }), env, {waitUntil:() => {}});
-  const apply = async () => {
+  const apply = async (extra = {}) => {
     const plans = await (await route('/api/membership-plans')).json();
     return {plans, res:await route('/api/membership-applications', 'POST', {
       id:randomUUID(), tierId:12, period:'free', version:plans.tiers[0].version, termsVersion:TERMS_VERSION,
-      accepted:true, account:false, answers:['Ana Rivera', 'Ana@Example.org', '+50370001111'],
+      accepted:true, account:false, answers:['Ana Rivera', 'Ana@Example.org', '+50370001111'], ...extra,
     })};
   };
   return {apply, calls};
@@ -63,6 +63,13 @@ test('With Explorer on WhatsApp, a free application returns a WhatsApp code from
   assert.equal(calls[0].headers['X-BIES-Provision-Signature'], createHmac('sha256', key).update(calls[0].body).digest('hex'));
   const sent = JSON.parse(calls[0].body);
   assert.deepEqual({...sent, issued:0}, {purpose:'bies-explorer-v1', name:'Ana Rivera', email:'ana@example.org', phone:'+50370001111', publicBio:'', eventEmails:false, consent:true, issued:0});
+});
+
+test('Ticking "Keep me up to date" reaches the app as the applicant’s email choice', async t => {
+  const {apply, calls} = setup(t, {EXPLORER_WHATSAPP:'1'});
+  assert.equal((await apply({emailUpdates:true})).res.status, 201);
+  assert.equal(JSON.parse(calls[0].body).eventEmails, true);
+  assert.equal((await apply({emailUpdates:'yes'})).res.status, 422);
 });
 
 test('Without the switch, the free tier keeps today’s interview booking', async t => {
