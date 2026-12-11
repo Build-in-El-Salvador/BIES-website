@@ -31,9 +31,9 @@ function link(text, url, cls) {
   const a=el('a',text,cls); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; return a;
 }
 function current(){return catalog.tiers.find(t=>t.id===selectedId)}
-// Explorer (free): when the Worker says so, Buildy interviews on WhatsApp
-// instead of a booked call, so the form is shorter and ends in WhatsApp.
-function viaWhatsApp(t){return Boolean(t)&&!t.isPaid&&catalog.freeInterview==='whatsapp'}
+// Explorer: the Worker lists the plans Buildy interviews on WhatsApp before
+// the call, so their form is shorter and ends in WhatsApp.
+function viaWhatsApp(t){return Boolean(t)&&Array.isArray(catalog.whatsappTiers)&&catalog.whatsappTiers.includes(t.id)}
 function availablePeriods() {
   return Object.keys(intervals).filter(key=>catalog.tiers.some(t=>t.isPaid && hasAmount(t,key)));
 }
@@ -204,7 +204,8 @@ function title(kicker,heading,desc){
 function side(t){
   $('chosen-name').textContent=t.name;priceNodes($('chosen-price'),t);
   $('chosen-hint').textContent=t.isPaid?'Payment is requested after interview approval.':'This membership is free.';
-  const names=viaWhatsApp(t)?['Application','WhatsApp chat with Buildy','Call with Michael']:['Application','Interview',t.isPaid?'Payment after approval':'Membership approval'];
+  const last=t.isPaid?'Payment after approval':'Membership approval';
+  const names=viaWhatsApp(t)?['Application','WhatsApp chat with Buildy','Call with Michael',...(t.isPaid?[last]:[])]:['Application','Interview',last];
   const step=stage==='whatsapp'?1:0;
   $('steps').replaceChildren(...names.map((name,i)=>{const li=el('li',name,i===step?'current':undefined);if(i===step)li.setAttribute('aria-current','step');return li}));
 }
@@ -399,7 +400,7 @@ function addAccountChoice(form,emailField,emailLabel,emailQuestion){
 }
 function renderForm(t){
   const whatsapp=viaWhatsApp(t);
-  if(whatsapp)title('Explorer application','Introduce yourself','Next, Buildy, our AI assistant, asks you a few quick questions on WhatsApp. It takes about three minutes.');
+  if(whatsapp)title(t.name+' application','Introduce yourself','Next, Buildy, our AI assistant, asks you a few quick questions on WhatsApp. It takes about three minutes.');
   else title('Membership application','Introduce yourself','Tell the BIES team a little about you before your interview.');
   const form=el('form'), fields=el('div',undefined,'fields');
   const qs=t.questions;

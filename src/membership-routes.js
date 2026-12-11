@@ -2,7 +2,7 @@ import {verifiedApplicant} from './membership-identity.js';
 import {json,sameOrigin,PUBLIC_HOSTS} from './admin-lib.js';
 import {digest,loadCatalog,PERIODS,TERMS_VERSION} from './membership-catalog.js';
 import {boundedBytes,calendlyBooking,signedDelivery,receiptPattern} from './membership-calendly.js';
-import {explorerOnWhatsApp,requestExplorerCode} from './explorer-intake.js';
+import {WHATSAPP_TIERS,buildyScreens,explorerOnWhatsApp,requestExplorerCode} from './explorer-intake.js';
 
 export const INTERVIEW_EVENT_TYPE = 'https://api.calendly.com/event_types/58f34de2-4cac-4b86-bdd0-8b69874934b3';
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -52,8 +52,8 @@ export async function membershipRoute(request,env,ctx){
     if(url.pathname==='/api/membership-plans'){
       if(request.method!=='GET')return json({error:'method_not_allowed'},405);
       const catalog=await loadCatalog(request,ctx);
-      // Tells the page that the free tier's interview happens on WhatsApp.
-      return json(explorerOnWhatsApp(env)?{...catalog,freeInterview:'whatsapp'}:catalog);
+      // Tells the page which plans start with Buildy on WhatsApp.
+      return json(explorerOnWhatsApp(env)?{...catalog,whatsappTiers:catalog.tiers.map(t=>t.id).filter(id=>WHATSAPP_TIERS.includes(id))}:catalog);
     }
     if(!env.MEMBERSHIP_APPLICATIONS)return json({error:'unavailable'},503);
     if(url.pathname==='/api/membership-calendly'){
@@ -107,7 +107,7 @@ export async function membershipRoute(request,env,ctx){
     const tier=catalog.tiers.find(t=>t.id===body.tierId);
     const result=makeEntry(tier,body);
     if(result.error)return json({error:result.error},result.error==='offer_changed'?409:422);
-    if(!tier.isPaid && explorerOnWhatsApp(env)){
+    if(buildyScreens(env,tier)){
       // Explorer: Buildy interviews on WhatsApp and the app keeps the application.
       const answer=field=>{const i=tier.questions.findIndex(q=>q.bookingField===field);return i<0?'':String(result.entry.fields[i].answer||'');};
       const explorer=await requestExplorerCode(env,{name:answer('name'),email:answer('email').toLowerCase(),phone:answer('location'),eventEmails:result.entry.emailUpdates});
