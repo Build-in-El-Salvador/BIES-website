@@ -39,8 +39,8 @@ p, figure, blockquote { margin: 0; }
 .hero .lead { color: var(--memberships-on-cobalt); margin: 1.35rem 0 1.75rem; max-width: 43ch; font-size: clamp(1rem, 1.3vw, 1.125rem); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem 1.3rem; }
 .hero-actions > a:not(.button) { font-size: .9375rem; font-weight: 600; }
-.hero-photo { position: relative; margin: 0 10px 10px 0; }
-.hero-photo::after { position: absolute; inset: 11px -11px -11px 11px; border: 2px solid var(--orange-90); border-radius: 12px; content: ""; pointer-events: none; }
+.hero-photo { position: relative; margin: 10px; }
+.hero-photo::after { position: absolute; inset: -10px; border: 2px solid var(--orange-90); border-radius: 20px; content: ""; pointer-events: none; }
 .hero-photo img { position: relative; z-index: 1; width: 100%; height: auto; aspect-ratio: 1.38; object-fit: cover; object-position: center 59%; border-radius: 10px; background: var(--blue-300); }
 .section { padding-block: clamp(3.25rem, 6.25vw, 5.75rem); }
 .section h2 { font-size: clamp(2.75rem, 4.6vw, 4.25rem); letter-spacing: -.018em; }
