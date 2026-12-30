@@ -9,7 +9,7 @@
 // decide in the app (Staff → Buildy). The application lives in the app;
 // nothing is stored here.
 
-const APP_ORIGIN = 'https://app.buildinelsalvador.com';
+export const APP_ORIGIN = 'https://app.buildinelsalvador.com';
 
 // The plans Buildy screens, by Satlantis tier id. Explorer (1000083) was free
 // until December 2026 and is paid now, so this goes by plan, not by price.
@@ -21,7 +21,7 @@ export const explorerOnWhatsApp = env => env.EXPLORER_WHATSAPP === '1';
 /** Whether this plan's applicants start with Buildy on WhatsApp. */
 export const buildyScreens = (env, tier) => explorerOnWhatsApp(env) && Boolean(tier) && WHATSAPP_TIERS.includes(tier.id);
 
-async function hmacHex(secret, body) {
+export async function hmacHex(secret, body) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(body))), b => b.toString(16).padStart(2, '0')).join('');
