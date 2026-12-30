@@ -132,6 +132,23 @@ wrangler.jsonc  .assetsignore
   browser fetch failures must mark the saved event fallback as stale. Keep direct
   next-event and past-event links available in the no-JavaScript fallback.
 
+## Media Engine page
+
+`media.html` (`/media`), `assets/css/media.css` and `assets/js/media.js`, from Mattias' design
+(December 2026). The site header stays as on every page. `.me-progress` lists the
+page's sections as icons above the headline and shrinks into a progress bar on scroll.
+
+- **Numbers:** follower counts and reel views are two lists at the top of `media.js`. Use real
+  figures from the BIES Instagram only. The reel covers are `assets/images/media/reels/`
+  (270x360 WebP, 01 = oldest). The same follower figures are written in `media.html`.
+- **Applications:** `src/media-applications.js` checks the form and hands it to the BIES app
+  (`POST /api/explorer/media-leads`, signed with `BIES_MEMBERSHIP_BRIDGE_KEY` like Explorer's), and
+  the page opens WhatsApp with the code the app returns. Buildy asks the media team's five
+  questions there, and the team takes it on in the app (Staff → Buildy → Media Leads). Nothing is
+  stored here. The app has to be deployed with Media Leads before this page goes live.
+- **What Buildy knows:** its answers about the offer come from the Media Engine section of
+  `llms-full.txt`. Keep it matching the page. It leaves out the price on purpose: that's for the call.
+
 ## Website admin
 
 BIES admins edit three things at `buildinelsalvador.com/admin/`, with no code change or
