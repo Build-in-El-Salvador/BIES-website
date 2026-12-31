@@ -15,6 +15,7 @@
  *                           ->  the page, with any photos saved on /admin/ written in (src/photos.js).
  *   POST /api/media-applications
  *                           ->  the application form on /media, passed to the BIES app (src/media-applications.js).
+ *   POST /api/event-contact ->  the contact form on event recap pages, emailed to info@ (src/event-contact.js).
  *   GET /.well-known/nostr.json
  *                           ->  NIP-05 lookups for name@buildinelsalvador.com, passed
  *                               through to the BIES app, which issues those names.
@@ -30,6 +31,7 @@
 
 import { membershipRoute } from './membership-routes.js';
 import { isMediaPath, mediaRoute } from './media-applications.js';
+import { contactRoute, isContactPath } from './event-contact.js';
 import { isSitePath, siteRoute } from './admin.js';
 import { PHOTO_PAGES, pageWithPhotos, withPhotos } from './photos.js';
 import { withFeaturedEvents } from '../assets/js/featured-events.js';
@@ -96,6 +98,7 @@ async function route(request, env, ctx) {
   if (pathname === '/.well-known/nostr.json') return nip05Route(request);
   if (['/api/membership-plans','/api/membership-applications','/api/membership-calendly','/api/admin/membership-applications'].includes(pathname)) return membershipRoute(request, env, ctx);
   if (isMediaPath(pathname)) return mediaRoute(request, env);
+  if (isContactPath(pathname)) return contactRoute(request, env);
   if (isSitePath(pathname)) return siteRoute(request, env, ctx);
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
   const page = EVENT_PAGE_RE.exec(pathname);
